@@ -4,7 +4,7 @@ export type TierId = '0-4' | '5-10' | '11-16' | '17+';
 
 /** One rung on the CR ladder, from the Monster Statistics by CR table. */
 export interface CrRow {
-  /** Index of this rung. Adjustments move by rung, never by arithmetic. */
+  /** Index of this rung. Adjustments add to `v` and snap back to a rung. */
   i: number;
   cr: string;
   /** Numeric value of the rating, so 1/8 is 0.125. */

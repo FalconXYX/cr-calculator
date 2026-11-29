@@ -53,10 +53,27 @@ is('off CR', b1.offensive.row.cr, '1/4');
 is('average', b1.final.average, 0.1875);
 is('final CR (old code said "0")', b1.final.row.cr, '1/4');
 
-console.log('\n--- BUG 2: integer CR added to a fractional CR ---');
+console.log('\n--- BUG 2: a CR adjustment adds to the rating, then snaps ---');
 const b2 = run({ hp: 30, ac: 17, damagePerRound: 3, attackBonus: 3, saveDC: 13 });
-is('steps 2 rungs to 1/2 (old code gave 2.125)', b2.defensive.row.cr, '1/2');
-is('rung shift', b2.defensive.acShift, 2);
+is('1/8 + 2 = CR 2 (the first fix stepped two rungs to 1/2)', b2.defensive.row.cr, '2');
+is('shift', b2.defensive.acShift, 2);
+/* The reported case: 33 HP is CR 1/8, effective AC 20 is 7 over 13, +3 CR.
+   Stepping three rungs gave 1/8 -> 1/4 -> 1/2 -> 1. */
+const flyer = run({ hp: 33, ac: 18, flyAndRanged: true });
+is('AC 18 + flying, HP 33 -> effective AC 20', flyer.effective.ac, 20);
+is('defensive CR by HP is 1/8', flyer.defensive.hpRow.cr, '1/8');
+is('AC is worth +3', flyer.defensive.acShift, 3);
+is('so defensive CR is 1/8 + 3 = 3, not 1', flyer.defensive.row.cr, '3');
+is('1/4 + 1 = 1', run({ hp: 40, ac: 15 }).defensive.row.cr, '1');
+is('1/2 + 1 = 1.5, a tie, rounds up to 2', run({ hp: 60, ac: 15 }).defensive.row.cr, '2');
+is('1/2 - 1 stops at 0', run({ hp: 60, ac: 11 }).defensive.row.cr, '0');
+is('1 - 1 = 0, not 1/2', run({ hp: 75, ac: 11 }).defensive.row.cr, '0');
+is('5 + 2 = 7, same as before above CR 1', run({ hp: 140, ac: 19 }).defensive.row.cr, '7');
+is('30 + 2 stays 30', run({ hp: 850, ac: 23 }).defensive.row.cr, '30');
+/* Offence follows the same rule. 3 damage is CR 1/8; +7 attack is 4 over +3. */
+const biter = run({ hp: 75, damagePerRound: 3, attackBonus: 7, saveDC: 10 });
+is('offence: 1/8 + 2 = 2 by attack', biter.offensive.byAttackRow.cr, '2');
+is('offence: a low DC on its own stops at 0', biter.offensive.bySaveRow.cr, '0');
 
 console.log('\n--- BUG 3: a 1-point deficit silently cost a full CR ---');
 is('AC 12 (1 under) -> no shift', run({ ac: 12 }).defensive.acShift, 0);
@@ -74,7 +91,7 @@ is('30 on round 1 only, over 3 rounds',
 console.log('\n--- CR 0 lists ceilings, not targets ---');
 is('low AC is not penalised',
   run({ hp: 5, ac: 8, damagePerRound: 1, attackBonus: 0, saveDC: 5 }).defensive.row.cr, '0');
-is('above the cap still counts', run({ hp: 5, ac: 20, damagePerRound: 1 }).defensive.row.cr, '1/2');
+is('above the cap still counts: 0 + 3', run({ hp: 5, ac: 20, damagePerRound: 1 }).defensive.row.cr, '3');
 
 console.log('\n--- Legendary Resistance no longer affects CR ---');
 is('not a scoring trait', TRAITS.some((t) => t.id === 'legendaryResistance'), false);

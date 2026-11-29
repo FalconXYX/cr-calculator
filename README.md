@@ -10,11 +10,10 @@ that takes a stat block out of pasted text or a screenshot and scores it.
 
 ## The Idea
 
-Challenge rating is a **ladder**, not a number line: 0, ⅛, ¼, ½, 1, 2 … 30.
-The DMG's "adjust by 1 for every 2 points" means one *rung*, so a CR ⅛ monster
-with a strong AC steps to ¼ rather than to 1. Every adjustment happens in
-rung-index space, which is the difference between agreeing with the book and
-drifting badly at the low end.
+The DMG's "adjust by 1 for every 2 points" adds to the rating itself, so a
+CR ⅛ monster whose AC is worth +3 is CR ⅛ + 3 = CR 3, not three steps along
+0, ⅛, ¼, ½, 1 to CR 1. Every adjusted rating is then snapped back to a real
+one: 0, ⅛, ¼, ½, 1, 2 … 30.
 
 Defensive CR comes from effective hit points adjusted by AC, offensive CR from
 damage per round adjusted by attack bonus or save DC, and the rating is the
@@ -51,7 +50,7 @@ resistance multipliers and the "level 10 or lower" bonuses all scale by it.
 - **Measured, Not Asserted**: every creature is written out as text and read
   back in, in both export formats, and scored against the original — **99%
   return on the same rating**, AC and hit points exactly. The DMG procedure
-  itself lands within one rung of the printed rating for **86%** of Monster
+  itself lands within one rung of the printed rating for **81%** of Monster
   Manual creatures. `npm test` holds floors under both.
 - **Nothing Guessed Quietly**: what cannot be found is reported missing, and
   what fails a cross-check — hit points that disagree with their own hit dice,

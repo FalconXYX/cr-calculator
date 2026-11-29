@@ -1,13 +1,13 @@
 /* ------------------------------------------------------------------
    Challenge rating maths. Pure functions, no DOM, no React.
 
-   Two things the calculator this replaces got wrong:
+   Two rules for the low end of the table:
 
-   1. CR is a LADDER, not a number line. Its rungs are
-      0, 1/8, 1/4, 1/2, 1, 2 ... 30.
-      The DMG says to adjust a CR "by 1 for every 2 points" of difference.
-      That means one RUNG, so a CR 1/8 monster with a great AC steps up to
-      1/4, not to 1.125. All adjustment happens in rung-index space.
+   1. The DMG says to adjust a CR "by 1 for every 2 points" of difference.
+      That is 1 added to the rating itself, not one step along the list
+      0, 1/8, 1/4, 1/2, 1, 2 ... 30. A CR 1/8 monster whose AC is worth +3
+      is CR 1/8 + 3, which is CR 3 — not three steps up to CR 1. The sum is
+      then snapped back to a real rating.
 
    2. Rounding a CR below 1 has to snap to a real rung. The old code could
       round an average of 0.1875 up to 0.25 and then print "0", because it
@@ -77,11 +77,23 @@ export function expectedStat(crIndex: number, key: 'ac' | 'atk' | 'dc', actual: 
  * "Adjust by 1 for every 2 points of difference."
  *
  * Math.trunc keeps this symmetric — a 1-point gap in either direction is
- * worth 0 rungs. The original used Math.floor, so a 1-point DEFICIT silently
+ * worth 0 CR. The original used Math.floor, so a 1-point DEFICIT silently
  * cost a full CR via Math.floor(-0.5) while the label printed "+0 CR".
  */
-export function rungShift(actual: number, expected: number): number {
+export function crShift(actual: number, expected: number): number {
   return Math.trunc((actual - expected) / 2);
+}
+
+/**
+ * Add a CR adjustment to the rating at `baseIndex` and land on a real rung.
+ *
+ * The shift is added to the CR VALUE: 1/8 + 3 is 3.125, which snaps to CR 3.
+ * Below 1 the ladder's fractional rungs are much closer together than 1, so
+ * stepping by rung index instead would turn +3 into 1/8 -> 1/4 -> 1/2 -> 1.
+ * A deficit can take the rating to 0 but not below it.
+ */
+export function adjustCr(baseIndex: number, shift: number): number {
+  return snapToRung(Math.max(0, row(baseIndex).v + shift));
 }
 
 export interface EngineInput {
@@ -309,17 +321,17 @@ export function compute(input: EngineInput): Result {
   /* Defensive */
   const hpIndex = crIndexByHP(hp.value);
   const expectedAC = expectedStat(hpIndex, 'ac', ac.value);
-  const acShift = rungShift(ac.value, expectedAC);
-  const defIndex = clampIndex(hpIndex + acShift);
+  const acShift = crShift(ac.value, expectedAC);
+  const defIndex = adjustCr(hpIndex, acShift);
 
   /* Offensive */
   const dmgIndex = crIndexByDamage(damage.value);
   const expectedAtk = expectedStat(dmgIndex, 'atk', attack.value);
   const expectedDC = expectedStat(dmgIndex, 'dc', saveDC);
-  const atkShift = rungShift(attack.value, expectedAtk);
-  const dcShift = rungShift(saveDC, expectedDC);
-  const byAttackIndex = clampIndex(dmgIndex + atkShift);
-  const bySaveIndex = clampIndex(dmgIndex + dcShift);
+  const atkShift = crShift(attack.value, expectedAtk);
+  const dcShift = crShift(saveDC, expectedDC);
+  const byAttackIndex = adjustCr(dmgIndex, atkShift);
+  const bySaveIndex = adjustCr(dmgIndex, dcShift);
 
   let offenseBy: 'attack' | 'save';
   let offIndex: number;

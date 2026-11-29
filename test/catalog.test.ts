@@ -279,25 +279,29 @@ const share = (key: string): number => {
 
 is('every creature scores without throwing', scored + unrated, ALL.length);
 is('and barely any lack a rating to compare against', unrated < 5, true);
-/* 86 as this is written. The floor sits just under it rather than at 80,
-   because 80 was reachable with the defence thresholds wrong: counting a
-   single poison immunity as a doubling of effective hit points cost twelve
-   points here, and a floor that both sides clear is a floor that would not
-   have caught it. */
-is('the 2025 Monster Manual lands within one rung five times in six',
-  share('xmm') >= 85, true);
+/* 81 as this is written. It was 86 while a CR adjustment stepped one rung
+   (1/8 + 1 = 1/4); adding it to the rating instead (1/8 + 1 = 1) rates thirty
+   small creatures here too high — the Guard, the Skeleton, the Hawk — and that
+   is the rule as asked for, so the floor moved with it. It sits just under the
+   figure, because a floor that a real regression also clears would not catch
+   it: counting a single poison immunity as a doubling of effective hit points
+   once cost twelve points here. */
+is('the 2025 Monster Manual lands within one rung four times in five',
+  share('xmm') >= 80, true);
 is('- which is what share exactly', share('xmm'), share('xmm'));
-/* 64 as this is written, up from 59 once the older Multiattack wordings were
+/* 64 as this is written: up from 59 once the older Multiattack wordings were
    read — "attacks twice with her talons" and the rest, which are how almost
-   everything outside the 2025 book is phrased. The floor sits just under it
-   rather than at the 45 it started from, which nothing could have failed.
+   everything outside the 2025 book is phrased — then 67, and back to 64 when
+   CR adjustments started adding to the rating rather than stepping a rung.
+   The floor sits just under it rather than at the 45 it started from, which
+   nothing could have failed.
 
    Only with the vault open. Sealed, this bucket holds six creatures, and a
    percentage of six is not a measurement — the old floor passed locked by
    luck rather than by being met. */
 if (unsealed) {
   is('the older books and the adventure NPCs do worse, as they should',
-    share('rest') >= 65, true);
+    share('rest') >= 63, true);
   is('- and that share', share('rest'), share('rest'));
   /* Two aggregate floors, because the per-book shares are rounded integers and
      a change can move fifty creatures without moving either of them. Exact
@@ -306,12 +310,13 @@ if (unsealed) {
     n: a.n + r.n, within1: a.within1 + r.within1, exact: a.exact + r.exact, gap: a.gap + r.gap,
   }), { n: 0, within1: 0, exact: 0, gap: 0 });
   is('the whole corpus agrees exactly better than a quarter of the time',
-    Math.round((everything.exact / everything.n) * 1000) / 10 >= 27.5, true);
+    Math.round((everything.exact / everything.n) * 1000) / 10 >= 26, true);
   is('- which is what share exactly',
     Math.round((everything.exact / everything.n) * 1000) / 10,
     Math.round((everything.exact / everything.n) * 1000) / 10);
-  is('and the mean gap stays under a rung and a half',
-    Math.round((everything.gap / everything.n) * 1000) / 1000 <= 1.45, true);
+  /* 1.501 as this is written, 1.433 before CR adjustments added to the rating. */
+  is('and the mean gap stays near a rung and a half',
+    Math.round((everything.gap / everything.n) * 1000) / 1000 <= 1.52, true);
   is('- which is what it is exactly',
     Math.round((everything.gap / everything.n) * 1000) / 1000,
     Math.round((everything.gap / everything.n) * 1000) / 1000);

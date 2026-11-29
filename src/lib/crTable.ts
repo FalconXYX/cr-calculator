@@ -1,8 +1,8 @@
 import type { CrRow, Tier, TierId } from './types.ts';
 
 /* Monster Statistics by Challenge Rating.
-   `i` is the rung on the CR ladder — CR adjustments move by rungs, not by
-   arithmetic, which is what keeps sub-CR-1 monsters sane.
+   `i` is the rung on the CR ladder. CR adjustments add to the value `v` and
+   snap back to a rung, so 1/8 adjusted by +3 is CR 3, not three rungs up.
    `cap: true` marks CR 0, where the table reads "<=13 AC / <=+3 atk / <=13 DC":
    those are ceilings, not targets, so being under them is not a penalty. */
 export const CR_TABLE: CrRow[] = [

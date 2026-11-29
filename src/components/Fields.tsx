@@ -68,7 +68,7 @@ export function NumberField({ id, value, min, max, onCommit, ariaLabel, classNam
 interface OutCellProps {
   label: string;
   value: ReactNode;
-  /** Rung adjustment, rendered as a "(+1 CR)" suffix. */
+  /** CR adjustment, rendered as a "(+1 CR)" suffix. */
   adjust?: number;
   wide?: boolean;
   result?: boolean;
