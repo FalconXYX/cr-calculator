@@ -1165,6 +1165,37 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 /* The column choice is a view, not an export. Holding it at the far end keeps
    that difference visible without a rule or a label. */
 .mm-tools .mm-cols { margin-left: auto; }
+/* The export formats, one button that opens onto the list of them. */
+.mm-menu { position: relative; display: inline-flex; }
+.mm-menu-caret { margin-left: 2px; font-size: 11px; }
+.mm-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--field-edge);
+  border-radius: 7px;
+  background: var(--field);
+  box-shadow: var(--shadow);
+}
+.mm-menu-item {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mm-menu-item:hover,
+.mm-menu-item:focus-visible { background: var(--alt); color: var(--accent); outline: none; }
 /* A clipboard failure gets its own line rather than a gap wherever it lands. */
 .mm-tools .mm-note { flex: 1 1 100%; margin: 0; }
 

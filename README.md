@@ -32,7 +32,8 @@ resistance multipliers and the "level 10 or lower" bonuses all scale by it.
   listed underneath for reference.
 - **Vibe Check CR**: scores the finished block and reports what it read, what
   it decided, and what it could not work out.
-- **Exports**: Markdown, plain text, a PNG onto the clipboard, Roll20 JSON or
+- **Exports**: Markdown, plain text, a PNG onto the clipboard, a Foundry VTT
+  actor (D&D 5e system, with attacks and saves that roll), Roll20 JSON or
   5etools homebrew JSON — in one column or two, as the printed books do.
 - **Saves**: to the browser, or to a Google account so they follow you between
   devices.

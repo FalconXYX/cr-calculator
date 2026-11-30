@@ -535,3 +535,61 @@ export function EntryList({
     </div>
   );
 }
+
+export interface MenuChoice { label: string; onPick: () => void }
+
+/**
+ * A button that opens a short list of choices.
+ *
+ * The export formats share one of these rather than a button each: the
+ * toolbar holds a single line on a normal window, and every format added as
+ * its own button pushed the last one onto a second line, which comes out of
+ * the height the preview has to show the block in.
+ */
+export function MenuButton({ label, choices }: { label: string; choices: MenuChoice[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', key);
+    };
+  }, [open]);
+
+  return (
+    <div className="mm-menu" ref={ref}>
+      <button
+        type="button"
+        className="mini"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {label} <span className="mm-menu-caret" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="mm-menu-list" role="menu">
+          {choices.map((c) => (
+            <button
+              key={c.label}
+              type="button"
+              role="menuitem"
+              className="mm-menu-item"
+              onClick={() => { setOpen(false); c.onPick(); }}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

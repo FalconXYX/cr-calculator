@@ -11,6 +11,25 @@ const ATTACK: Record<string, string> = {
   'r,m': 'Melee or Ranged Attack Roll:',
 };
 
+/* The 2014 books' attack line, `{@atk mw} {@hit 5} to hit`. Without this the
+   code fell through to a cross-reference and printed as itself — "mw +5 to
+   hit" — on every older creature in the catalogue. The order of a pair is not
+   fixed in the data, so both are listed. */
+const ATTACK_2014: Record<string, string> = {
+  m: 'Melee Attack:',
+  r: 'Ranged Attack:',
+  mw: 'Melee Weapon Attack:',
+  rw: 'Ranged Weapon Attack:',
+  ms: 'Melee Spell Attack:',
+  rs: 'Ranged Spell Attack:',
+  'mw,rw': 'Melee or Ranged Weapon Attack:',
+  'rw,mw': 'Melee or Ranged Weapon Attack:',
+  'ms,rs': 'Melee or Ranged Spell Attack:',
+  'rs,ms': 'Melee or Ranged Spell Attack:',
+  'm,r': 'Melee or Ranged Attack:',
+  'r,m': 'Melee or Ranged Attack:',
+};
+
 const ABILITY: Record<string, string> = {
   str: 'Strength', dex: 'Dexterity', con: 'Constitution',
   int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma',
@@ -25,6 +44,7 @@ const SPECIAL: Record<string, (payload: string) => string> = {
   hit: (p) => (p.startsWith('-') ? p : `+${p}`),
   dc: (p) => `DC ${p}`,
   atkr: (p) => ATTACK[p.replace(/\s/g, '')] ?? 'Attack Roll:',
+  atk: (p) => ATTACK_2014[p.replace(/\s/g, '')] ?? 'Attack:',
   actSave: (p) => `${ABILITY[p] ?? p} Saving Throw:`,
   actSaveFail: (p) => (p ? `${ORDINAL[Number(p)] ?? p} Failure:` : 'Failure:'),
   actSaveFailBy: (p) => `Failure by ${p} or More:`,
@@ -66,6 +86,9 @@ export function detag(text: string): string {
     });
   }
   return out
+    /* A source that writes the words after the tag as well — "{@atk rs}
+       Ranged Spell Attack:" — would otherwise print the label twice. */
+    .replace(/\b((?:Melee or Ranged |Melee |Ranged )(?:Weapon |Spell )?Attack:)\s+\1/g, '$1')
     .replace(/\{=[^}]*\}/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/ +([.,;:])/g, '$1')

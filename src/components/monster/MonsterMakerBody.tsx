@@ -40,6 +40,7 @@ import { roll20Filename, toRoll20Json } from "../../lib/roll20.ts";
 import { drawStatBlock, paletteFromPage } from "../../lib/statblockCanvas.ts";
 import { imageFilename } from "../../lib/statblockImage.ts";
 import { fiveToolsFilename, toFiveToolsJson } from "../../lib/fivetools.ts";
+import { foundryFilename, toFoundryJson } from "../../lib/foundry.ts";
 import {
   findSelfName,
   renameThroughout,
@@ -67,6 +68,7 @@ import {
   CheckField,
   ChipPicker,
   EntryList,
+  MenuButton,
   NumField,
   Progress,
   Section,
@@ -477,6 +479,14 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
     download(
       new Blob([toFiveToolsJson(sb, d, { cr: d.cr })], { type: "application/json" }),
       fiveToolsFilename(sb),
+    );
+  }, [sb, d, download]);
+
+  /* Foundry takes an actor file through "Import Data" on an NPC. */
+  const downloadFoundry = useCallback(() => {
+    download(
+      new Blob([toFoundryJson(sb, d)], { type: "application/json" }),
+      foundryFilename(sb),
     );
   }, [sb, d, download]);
 
@@ -1199,12 +1209,14 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
           <button type="button" className="mini" onClick={downloadImage}>
             Save PNG
           </button>
-          <button type="button" className="mini" onClick={downloadRoll20}>
-            Roll20
-          </button>
-          <button type="button" className="mini" onClick={downloadFiveTools}>
-            5eTools
-          </button>
+          <MenuButton
+            label="Export"
+            choices={[
+              { label: "Foundry VTT", onPick: downloadFoundry },
+              { label: "Roll20", onPick: downloadRoll20 },
+              { label: "5eTools", onPick: downloadFiveTools },
+            ]}
+          />
           <div className="mm-cols" role="group" aria-label="Columns">
             {([1, 2] as const).map((n) => (
               <button

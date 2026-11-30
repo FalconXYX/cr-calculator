@@ -936,10 +936,39 @@ const trips = [
   'Constitution Saving Throw: DC 16. First Failure: The target has the Restrained condition. Second Failure: The target has the Petrified condition.',
   'Failure or Success: The sword returns. Failure by 5 or More: The target has the Prone condition.',
   'Hit: 5 (1d6 + 2) Piercing damage. Hit or Miss: The javelin returns to its hand.',
+  /* The 2014 books' attack lines, every pairing the data uses. */
+  'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 7 (1d8 + 3) slashing damage.',
+  'Ranged Weapon Attack: +4 to hit, range 80/320 ft., one target. Hit: 5 (1d6 + 2) piercing damage.',
+  'Melee or Ranged Weapon Attack: +4 to hit, reach 5 ft. or range 20/60 ft., one target.',
+  'Melee Spell Attack: +6 to hit, reach 5 ft., one creature. Hit: 10 (3d6) necrotic damage.',
+  'Ranged Spell Attack: +7 to hit, range 120 ft., one target. Hit: 13 (3d8) radiant damage.',
+  'Melee or Ranged Spell Attack: +7 to hit, reach 15 ft. or range 120 ft., one target.',
+  'Melee Attack: +3 to hit, reach 5 ft., one target.',
+  'Melee or Ranged Attack: +3 to hit, reach 5 ft. or range 30 ft., one target.',
 ];
 for (const text of trips) {
   is(`it survives the trip: ${text.slice(0, 34)}\u2026`, detag(retag(text)), text);
 }
+console.log('\n--- the 2014 attack tag reads as the book prints it ---');
+/* It used to fall through as a cross-reference and print its own code, so
+   every older creature in the catalogue read "mw +5 to hit". */
+is('mw', detag('{@atk mw} {@hit 5} to hit, reach 5 ft.'), 'Melee Weapon Attack: +5 to hit, reach 5 ft.');
+is('rw', detag('{@atk rw} {@hit 4} to hit'), 'Ranged Weapon Attack: +4 to hit');
+is('mw,rw', detag('{@atk mw,rw} {@hit 4} to hit'), 'Melee or Ranged Weapon Attack: +4 to hit');
+is('ms', detag('{@atk ms} {@hit 6} to hit'), 'Melee Spell Attack: +6 to hit');
+is('rs', detag('{@atk rs} {@hit 7} to hit'), 'Ranged Spell Attack: +7 to hit');
+is('ms,rs', detag('{@atk ms,rs} {@hit 7} to hit'), 'Melee or Ranged Spell Attack: +7 to hit');
+is('m', detag('{@atk m} {@hit 3} to hit'), 'Melee Attack: +3 to hit');
+is('m,r', detag('{@atk m,r} {@hit 3} to hit'), 'Melee or Ranged Attack: +3 to hit');
+is('a pair written the other way round', detag('{@atk rw,mw} {@hit 4} to hit'), 'Melee or Ranged Weapon Attack: +4 to hit');
+is('and the 2024 tag is untouched', detag('{@atkr m} {@hit 9}'), 'Melee Attack Roll: +9');
+is('a source that also writes the words says them once',
+  detag('{@atk rs} Ranged Spell Attack: {@hit 3} to hit'), 'Ranged Spell Attack: +3 to hit');
+is('a 2014 line goes back out as the 2014 tag',
+  retag('Melee Weapon Attack: +5 to hit, reach 5 ft.').startsWith('{@atk mw} {@hit 5} to hit'), true);
+is('the longest name wins',
+  retag('Melee or Ranged Weapon Attack: +4 to hit').startsWith('{@atk mw,rw}'), true);
+
 is('an attack line really does get tagged',
   retag('Melee Attack Roll: +9, reach 5 ft.').startsWith('{@atkr m} {@hit 9}'), true);
 is('and a damage expression too',

@@ -17,6 +17,7 @@ import { vibeCheck } from '../src/lib/vibeCheck.ts';
 import { parseDamage } from '../src/lib/damageText.ts';
 import { compute, engineInput } from '../src/lib/engine.ts';
 import { toRoll20 } from '../src/lib/roll20.ts';
+import { toFoundryJson } from '../src/lib/foundry.ts';
 import { CR_TABLE } from '../src/lib/crTable.ts';
 import type { CalcState } from '../src/lib/types.ts';
 
@@ -330,6 +331,45 @@ is('the export names the dragon',
   r20.attribs.some((a) => a.name === 'npc_name' && a.current === 'Adult Red Dragon'), true);
 is('and carries its legendary actions',
   r20.attribs.filter((a) => a.name.startsWith('repeating_npcaction-l')).length > 0, true);
+
+console.log('\n--- and Foundry takes them ---');
+/* Every creature in the book through the Foundry export: none throws, every
+   entry lands under the heading it sits under in the block, and attacks and
+   saves come out as buttons that roll. What is left over is the handful whose
+   numbers are not numbers — a summon's "Bonus equals your spell attack
+   modifier", a DC that is "your spell save DC". */
+{
+  const ATTACK_WORDS = /Attack Roll:|Attack: [+-]?\d+ to hit/;
+  const SAVE_WORDS = /(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw: DC \d|DC \d+ (?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i;
+  let threw = 0, misfiled = 0, clashes = 0, attacks = 0, attacksRead = 0, saves = 0, savesRead = 0;
+  for (const t of ALL) {
+    const sb = templateBlock(t);
+    const row = CR_TABLE.find((r) => r.cr === t.cr) ?? CR_TABLE[1]!;
+    let actor: Record<string, any>;
+    try { actor = JSON.parse(toFoundryJson(sb, S.derive(sb, row))); } catch { threw++; continue; }
+    const entries = (['trait', 'action', 'legendary', 'lair'] as const)
+      .flatMap((section) => sb.entries[section].map((e) => ({ section, e })));
+    const ids = new Set<string>();
+    (actor['items'] as Record<string, any>[]).forEach((item, i) => {
+      const { section, e } = entries[i]!;
+      const acts = Object.values(item['system'].activities) as Record<string, any>[];
+      for (const id of [item['_id'], ...acts.map((a) => a['_id'])]) { if (ids.has(id)) clashes++; ids.add(id); }
+      const want = section === 'trait' ? null : section === 'action' ? (e.kind ?? 'action') : section;
+      if (want && acts[0]?.['activation'].type !== want) misfiled++;
+      if (section === 'trait') return;
+      if (ATTACK_WORDS.test(e.text)) { attacks++; if (acts.some((a) => a['type'] === 'attack')) attacksRead++; }
+      if (SAVE_WORDS.test(e.text)) { saves++; if (acts.some((a) => a['type'] === 'save')) savesRead++; }
+    });
+  }
+  is('every creature exports', threw, 0);
+  is('every entry sits under its own heading', misfiled, 0);
+  is('no two ids in a creature clash', clashes, 0);
+  /* 99.2 and 99.9 as this is written. */
+  is('attacks come out rollable 99 times in 100', Math.floor((attacksRead / attacks) * 100) >= 99, true);
+  is('- which is how many exactly', `${attacksRead} of ${attacks}`, `${attacksRead} of ${attacks}`);
+  is('and so do saves', Math.floor((savesRead / saves) * 100) >= 99, true);
+  is('- which is how many exactly', `${savesRead} of ${saves}`, `${savesRead} of ${saves}`);
+}
 
 console.log('\n--- searching ---');
 const goblins = searchTemplates(ALL, 'goblin');

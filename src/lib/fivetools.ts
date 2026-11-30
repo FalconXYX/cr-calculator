@@ -20,6 +20,20 @@ const ATTACK: Record<string, string> = {
   'Melee or Ranged Attack Roll': 'm,r',
 };
 
+/* Longest first, so "Melee or Ranged Weapon Attack" is not read as a
+   "Ranged Weapon Attack" with words in front of it. */
+const ATTACK_2014: Record<string, string> = {
+  'Melee or Ranged Weapon Attack': 'mw,rw',
+  'Melee or Ranged Spell Attack': 'ms,rs',
+  'Melee or Ranged Attack': 'm,r',
+  'Melee Weapon Attack': 'mw',
+  'Ranged Weapon Attack': 'rw',
+  'Melee Spell Attack': 'ms',
+  'Ranged Spell Attack': 'rs',
+  'Melee Attack': 'm',
+  'Ranged Attack': 'r',
+};
+
 const SAVE_ABILITY: Record<string, string> = {
   Strength: 'str', Dexterity: 'dex', Constitution: 'con',
   Intelligence: 'int', Wisdom: 'wis', Charisma: 'cha',
@@ -46,6 +60,14 @@ export function retag(text: string): string {
   out = out.replace(
     /\b(Melee or Ranged Attack Roll|Melee Attack Roll|Ranged Attack Roll):\s*([+-]?\d+)/g,
     (_m, kind: string, bonus: string) => `{@atkr ${ATTACK[kind]}} {@hit ${bonus.replace('+', '')}}`,
+  );
+
+  /* The 2014 books' "Melee Weapon Attack: +5 to hit". "Melee Attack Roll:"
+     cannot match here: it has already been consumed, and "Attack" is not
+     followed by a colon in it anyway. */
+  out = out.replace(
+    new RegExp(`\\b(${Object.keys(ATTACK_2014).join('|')}):\\s*([+-]?\\d+) to hit`, 'g'),
+    (_m, kind: string, bonus: string) => `{@atk ${ATTACK_2014[kind]}} {@hit ${bonus.replace('+', '')}} to hit`,
   );
 
   out = out.replace(
