@@ -224,18 +224,28 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
      bar in flight is not. */
   const [reading, setReading] = useState<number | null>(null);
   const [readFailed, setReadFailed] = useState<string | null>(null);
+  /* Reads finish in the order of how long they take, not of when they were
+     asked for: a second picture chosen while a large first one is still being
+     read can come back first, and the first then landed on top of it. The
+     newest choice is the one that counts, so an older read that finishes late
+     is dropped, and so is its progress. */
+  const pictureRun = useRef(0);
   const readPicture = useCallback((file: Blob | null) => {
     if (!file) return;
+    const run = ++pictureRun.current;
+    const current = () => run === pictureRun.current;
     setReadFailed(null);
     setReading(0);
-    void readImage(file, setReading)
-      .then((text) => setPasted(text))
-      .catch((e: unknown) =>
-        setReadFailed(
-          e instanceof Error ? e.message : "The picture could not be read.",
-        ),
-      )
-      .finally(() => setReading(null));
+    void readImage(file, (f) => { if (current()) setReading(f); })
+      .then((text) => { if (current()) setPasted(text); })
+      .catch((e: unknown) => {
+        if (current()) {
+          setReadFailed(
+            e instanceof Error ? e.message : "The picture could not be read.",
+          );
+        }
+      })
+      .finally(() => { if (current()) setReading(null); });
   }, []);
   /* Straight off the clipboard, without the detour through the box.
      Pasting into a textarea to get at what you already copied is a step that

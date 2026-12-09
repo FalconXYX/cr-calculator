@@ -1,0 +1,80 @@
+LicH KING
+Medium Undead,
+AC 21 Initiative +11 (21)
+HP 420 (40d8+240)
+Speed 50 ft.
+
+MODSAVE MODSAVE MODSAV
+STR 24 +7 +14 Dex 18 +4 +4 CoN22 +6 +6
+INT 16 +3 +3 Wis 18 +4 +11 CHA 20 +5 +12
+Vulnerabilities Acid
+Senses Passive Perception 14
+Languages —
+CR 23 (50,000 XP, PB +7)
+TRAITS
+Frozen Presence. An enemy that starts its turn
+within 10ft of radius takes 7 (2d6) cold damage.
+King of the Damned. While in a 10-foot Emanation
+originating from the Lich King , the Lich King and
+its allies have Advantage on attack rolls and saving
+throws, provided the hobgoblin doesn’t have the
+Incapacitated condition.
+Legendary Resistance (3/Day). If the Lich King fails
+a saving throw, it can choose to succeed instead.
+Magic Resistance. The Lich King has advantage on
+saving throws against spells and other magical
+effects.
+ACTIONS
+Multiattack. Lich King makes three Frostmourne
+attacks or makes two Frostbolt attacks.
+Frostmourne. Melee Attack Roll: +14 to hit, reach 10
+ft.. Hit: 16 (2d8+7) slashing damage plus 9 (2d8)
+Cold damage.
+Frostbolt. Ranged Attack Roll: +14 to hit, range
+200/o ft.. Hit: 20 (3d8+7) Cold damage. The
+target's Speed is reduced by 20 feet until the end of
+its next turn.
+
+Howling Blast (Recharge 5-6). The Lich King
+unleashes frost in a 6o-foot cone. Each creature in
+the area makes a DC 21, taking 54 (12d8) cold
+damage on a failure or half as much on a success.
+On a failure, its Speed is reduced by half until the
+end of its next turn.
+
+Remorseless Winter (Recharge 5-6). A supernatural
+blizzard fills a 30-foot-radius area centered on the
+Lich King until The end of his next turn. Enemies of
+his choice in the area make a DC 21 at the start of
+their turns, taking 27 (6d8) cold damage on a
+failure or half as much on a success. On a failure,
+the creature also has Disadvantage on its next
+attack roll before the start of its next turn. The area
+is Difficult Terrain for enemies.
+
+BONUS ACTIONS
+
+Frost Step. The Lich King teleports up to 30 feet to
+an unoccupied space he can see
+
+LEGENDARY ACTIONS
+
+Lich King can take 3 legendary actions, choosing
+from the options below. Only one legendary action
+option can be used at a time and only at the end of
+another creature's turn. Lich King regains spent
+legendary actions at the start of its turn.
+
+Chains of Ice (Once per round) (Costs 2 Actions).
+Choose one creature within 120 feet make a DC 22
+Strength saving throw. On a failure, a target, has
+Speed o and is restrained by magical ice chains.
+The chains last until the end of The Lich King's next
+turn or until destroyed (AC 18; 25 HP). On a
+success, the target takes half damage and suffers
+no other effect.
+
+Frost Step. Lich King uses the Frost Step action.
+Command the Dead. One Allied undead creature
+within 60 ft can move up to its Speed and make
+One attack

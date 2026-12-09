@@ -53,6 +53,13 @@ export function normalize(text: string): string {
        lost. Zero-width characters are deliberately not in this list: folding
        one to a space would insert a word break that was never there. */
     .replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ')
+    /* Old-style figures draw a zero as a small round o, and recognition reads
+       it as the letter: "6o-foot cone", "range 200/o", "Challenge o (10 XP)".
+       Only where it touches a number standing on its own, or stands where a
+       rating goes, is an o a zero: a word never ends on a digit and an o, and
+       "H2O" is a word. */
+    .replace(/(?<=(?:^|[^A-Za-z0-9])\d+\/?)[oO]+(?![A-Za-z])/gm, (o) => '0'.repeat(o.length))
+    .replace(/\b(Challenge|CR)([ \t]+)[oO](?=[\s(]|$)/g, '$1$20')
     /* An HTML tag becomes a line break rather than nothing, so that
        "</h4><p>" leaves the label and its value on separate lines where they
        can still be paired. The required letter after "<" is what keeps this
@@ -116,7 +123,7 @@ export function normalize(text: string): string {
 export function looksLikeStatBlock(text: string): boolean {
   const t = normalize(text);
   const signals = [
-    /\b(?:Armor Class|AC)\b\s*:?\s*\d/i,
+    /\b(?:Armor Class|AC)(?![a-z])\s*:?\s*\d/i,
     /\b(?:Hit Points|HP)\b\s*:?\s*\d/i,
     /\bSTR\b/i,
     /\b(?:Challenge|CR)\b\s*:?\s*[\d/]/i,
@@ -194,66 +201,230 @@ export function diceAverage(formula: string): number | null {
   return Math.max(1, Math.floor((count * (size + 1)) / 2) + mod);
 }
 
-/**
- * The six ability scores, in either of the two ways they are laid out.
- *
- * Most blocks put the score beside its name, so the first number after STR is
- * the Strength. A table puts all six names on one row and all six scores on
- * the next, where the first number after STR is the Strength of nothing in
- * particular — so that case is spotted by the names running together with no
- * digits between them, and the scores are matched by position instead.
- */
-/** The six labels in order, whatever punctuation recognition put between them. */
-const ABILITY_HEADER = 'STRDEXCONINTWISCHA';
-
 /** The long forms, for a block that spells them out. */
 const ABILITY_WORD: Record<Ability, string> = {
   str: 'STR|Strength', dex: 'DEX|Dexterity', con: 'CON|Constitution',
   int: 'INT|Intelligence', wis: 'WIS|Wisdom', cha: 'CHA|Charisma',
 };
 
-function readAbilities(text: string): Record<Ability, number> | null {
-  /* The header found by reduction rather than by pattern: one stray mark
-     between two labels used to cost all six scores, which then silently
-     became 10 apiece. */
-  const lines = text.split('\n');
-  const at = lines.findIndex((l) => l.replace(/[^A-Za-z]/g, '').toUpperCase() === ABILITY_HEADER);
-  const headerAt = at >= 0
-    ? { index: lines.slice(0, at).join('\n').length + (at ? 1 : 0), 0: lines[at]! }
-    : null;
-  if (headerAt) {
-    /* Each cell states the score and then the modifier it implies — "18 (+4)"
-       — and only the first of those is the score. The bracket goes, and a
-       sign in front rules out whatever survived it. */
-    const after = text
-      .slice(headerAt.index + headerAt[0].length)
-      .replace(/\([^)]*\)/g, ' ');
-    /* Only the two lines under the header. Reaching further for a sixth
-       number is how a block with a gap in its table ends up wearing numbers
-       from the prose below it. */
-    const near = after.split('\n').slice(0, 3).join(' ');
-    const numbers = [...near.matchAll(/(?<![+-])\b(\d{1,2})\b/g)].slice(0, 6).map((m) => Number(m[1]));
-    if (numbers.length === 6) {
-      return Object.fromEntries(ABILITIES.map((a, i) => [a, numbers[i]!])) as Record<Ability, number>;
-    }
-    /* Six were not there. Fall through to reading each by its own label,
-       which is slower to satisfy and impossible to get out of order. */
-  }
+/** What the table gave up: every score that could be read, and the rest. */
+interface AbilityReading {
+  scores: Partial<Record<Ability, number>>;
+  missing: Ability[];
+  /** Scores the modifier printed beside them put right, said for the report. */
+  corrected: string[];
+}
 
-  const out = {} as Record<Ability, number>;
-  for (const a of ABILITIES) {
-    /* The gap used to be `[^0-9a-z]`, and the `i` flag applies inside a
-       negated class too — so it excluded capitals as well and the gap could
-       hold no letters at all. "STR MOD 18" has MOD in the way and returned
-       nothing, which silently became a score of 10. The class now excludes
-       only digits, which the flag cannot touch, so the flag is free to do
-       the one job it was there for: matching a label OCR gave back as
-       "wis". */
-    const n = firstNumber(text, new RegExp(`\\b(?:${ABILITY_WORD[a]})\\b[^0-9\\n]{0,12}(\\d{1,2})\\b`, 'i'));
-    if (n === null) return null;
-    out[a] = n;
+/* Each letter of a label as recognition may give it back. A small capital is
+   often read as a second, lower-case copy of the letter before it — "DEXx",
+   "WiIs", "COoN" — so every letter may come back up to three times, and I, O
+   and S have their usual look-alikes. */
+const LOOKALIKE: Record<string, string> = { I: '[Ii1l|!]', O: '[Oo0]', S: '[Ss5$]' };
+const fuzzyLabel = (label: string): string =>
+  label.split('').map((c) => `${LOOKALIKE[c] ?? c}{1,3}`).join('');
+
+/**
+ * The label, short or spelt out, however recognition left it.
+ *
+ * Small capitals are drawn with almost no gap before the number, so a picture
+ * of "CON 22" comes back as "CoN22" — and a word boundary after the label,
+ * which a letter-to-digit join does not have, lost the score. What has to
+ * follow the label is anything but another letter: that still keeps INT out
+ * of INTIMIDATION and CON out of CONE.
+ */
+const labelPattern = (a: Ability): string =>
+  `(?<![A-Za-z0-9])(?:${fuzzyLabel(ABILITY_LABEL[a])}|${ABILITY_WORD[a].split('|')[1]})(?![a-z])`;
+
+/** A modifier as printed: a sign of any of the three dashes, and a number. */
+const MOD = '[+\\-−–][^\\S\\n]?\\d{1,2}';
+
+/**
+ * A label, the score after it, and the modifier after that if there is one.
+ *
+ * Between label and score there may be punctuation and the table's own words
+ * — "STR MOD 18" — but no other word, which is what keeps prose out:
+ * "Strength-based D20 Tests" is not a Strength of 20, and "Clash of Wills
+ * (Recharge 5–6)" is not a Wisdom of 5. And the number must not carry a sign:
+ * "Dex +6" on a Saving Throws line is a bonus, not a Dexterity of 6.
+ */
+const scoreAfter = (a: Ability): RegExp =>
+  new RegExp(`${labelPattern(a)}(?:[^0-9A-Za-z\\n+\\-\\u2212\\u2013]|MOD|SAVE|Score){0,12}(?<![+\\-\\u2212\\u2013])(\\d{1,2})\\b(?:[^\\S\\n]*\\(?[^\\S\\n]*(${MOD}))?`, 'i');
+
+/** Lines that hold bonuses beside ability names, never the scores themselves. */
+const BONUS_LINE = /^[ \t]*(?:Saving Throws|Saves|Skills|Senses)\b.*$/gim;
+
+const signed = (text: string): number => Number(text.replace(/[−–]/g, '-').replace(/\s+/g, ''));
+
+/**
+ * A score read against the modifier printed beside it.
+ *
+ * Recognition drops a digit far more often than it invents one, and the two
+ * thin ones in 11 most of all: "INT 1 +0" is an Intelligence of 11 whose
+ * second 1 ran into the first. The modifier says which scores were possible —
+ * 10 or 11 for +0 — so when the digits read are one of those with a digit
+ * lost, that one is the score. Any other disagreement is left as read: a
+ * misread modifier is as likely as a misread score.
+ */
+function checkScore(read: number, modText: string | undefined): number {
+  if (!modText) return read;
+  const mod = signed(modText);
+  if (!Number.isFinite(mod) || abilityMod(read) === mod) return read;
+  const digits = String(read);
+  const fits = [2 * mod + 10, 2 * mod + 11]
+    .filter((c) => c >= 1 && c <= 30)
+    .filter((c) => {
+      const whole = String(c);
+      return whole.length === digits.length + 1
+        && [...whole].some((_, k) => whole.slice(0, k) + whole.slice(k + 1) === digits);
+    });
+  if (!fits.length) return read;
+  /* "1" is 10 with its 0 lost or 11 with a 1 lost; the 1 that ran into its
+     twin is the likelier of the two. */
+  return fits.find((c) => /(\d)\1/.test(String(c))) ?? fits[0]!;
+}
+
+/**
+ * The abilities a line of labels names, in order, or null if it is not one.
+ *
+ * Found by reduction rather than by pattern: one stray mark between two
+ * labels used to cost all six scores, which then silently became 10 apiece.
+ * Two or more labels count, because a narrow column, a two-column crop and
+ * the newer two-table layout all hand the table back in halves — "STR DEX
+ * CON" over three scores, then "INT WIS CHA" over three more. A line with a
+ * digit on it is not a row of labels: "STR 9 DEX 14 …" carries its scores
+ * beside the labels and is read label by label, where order cannot slip.
+ */
+function labelRow(line: string): Ability[] | null {
+  if (/\d/.test(line)) return null;
+  let rest = line.replace(/[^A-Za-z|!$]/g, '');
+  const out: Ability[] = [];
+  while (rest) {
+    const last = out.length ? ABILITIES.indexOf(out[out.length - 1]!) : -1;
+    const next = ABILITIES.slice(last + 1)
+      .map((a) => ({ a, m: new RegExp(`^${fuzzyLabel(ABILITY_LABEL[a])}`, 'i').exec(rest) }))
+      .find((x) => x.m);
+    if (!next?.m) return null;
+    rest = rest.slice(next.m[0].length);
+    out.push(next.a);
   }
-  return out;
+  return out.length >= 2 ? out : null;
+}
+
+/**
+ * The score in one cell of a table row — "18 (+4)" — however much of the
+ * bracket recognition kept. Its "(+" is often read as more digits, so
+ * "15(+2)" comes back "1542)": the score is the first two digits when they
+ * make a score, else the first one ("81)" is an 8 that lost "(-").
+ */
+function cellScore(cell: string): { read: number; mod?: string } | null {
+  const [before = '', inside] = cell.split('(');
+  const run = /\d+/.exec(before)?.[0];
+  const read = run ? scoreOf(run) : null;
+  if (read === null) return null;
+  const mod = inside !== undefined && new RegExp(`^\\s*${MOD}\\s*$`).test(inside) ? inside : undefined;
+  return { read, mod };
+}
+
+/**
+ * The score at the front of a run of digits, or null if there is none. A run
+ * of three or four is a score with its bracket read as digits.
+ */
+function scoreOf(run: string): number | null {
+  /* No score starts with a 0. One that seems to is a score that lost its
+     first digit, and what is left of it is not worth guessing from. */
+  if (run.startsWith('0')) return null;
+  const two = Number(run.slice(0, 2));
+  const read = run.length === 1 ? Number(run) : two <= 30 ? two : Number(run[0]);
+  /* Nothing has a score of 0: that is a modifier's digit, the score lost. */
+  return read >= 1 && read <= 30 ? read : null;
+}
+
+/**
+ * The six ability scores, in either of the two ways they are laid out.
+ *
+ * Most blocks put the score beside its name, so the first number after STR is
+ * the Strength. A table puts the names on one row and the scores on the next,
+ * where the first number after STR is the Strength of nothing in particular —
+ * so a row of names is read by position instead.
+ */
+function readAbilities(text: string): AbilityReading {
+  const lines = text.split('\n');
+  const scores: Partial<Record<Ability, number>> = {};
+  const corrected: string[] = [];
+  const take = (a: Ability, read: number, mod: string | undefined) => {
+    if (scores[a] !== undefined) return;
+    const score = checkScore(read, mod);
+    const name = ABILITY_WORD[a].split('|')[1];
+    if (score !== read) {
+      corrected.push(`${name} read as ${read}, but beside ${mod!.replace(/\s+/g, '')} it is ${score}`);
+    } else if (mod !== undefined && Number.isFinite(signed(mod)) && abilityMod(score) !== signed(mod)) {
+      corrected.push(`${name} reads ${score}, but its modifier is ${mod.replace(/\s+/g, '')}`);
+    }
+    scores[a] = score;
+  };
+
+  lines.forEach((line, at) => {
+    const labels = labelRow(line);
+    if (!labels) return;
+    /* Only the two lines under the labels are read: reaching further for a
+       missing number is how a block with a gap in its table ends up wearing
+       numbers from the prose below it. */
+    const below = lines.slice(at + 1, at + 3);
+    const first = below.find((l) => l.trim()) ?? '';
+    /* Each cell states the score and then the modifier it implies — "18
+       (+4)" — and ends on the bracket. Read cell by cell where the score line
+       itself carries every bracket, so a cell recognition could not read
+       costs that one score rather than putting every score after it one place
+       out. Brackets on the line under it are modifiers wrapped beneath their
+       scores, which are read by position. */
+    if ((first.match(/\)/g) ?? []).length >= labels.length) {
+      first.split(')').slice(0, labels.length).forEach((cell, i) => {
+        const found = cellScore(cell);
+        if (found) take(labels[i]!, found.read, found.mod);
+      });
+      return;
+    }
+    /* Otherwise by position. The bracket goes, and a sign in front rules out
+       whatever survived it. A bracket recognition left unclosed — "20(+5
+       3(-4)" — must not run on to the next one and take the 3 with it, so a
+       bracket never spans another. */
+    const under = below.join(' ');
+    const numbers = [...under.replace(/\([^()]*\)/g, ' ').matchAll(/(?<![+\-\u2212\u2013\d])(\d{1,4})(?!\d)/g)]
+      .map((m) => scoreOf(m[1]!)).filter((n): n is number => n !== null)
+      .slice(0, labels.length);
+    if (numbers.length < labels.length) return;
+    labels.forEach((a, i) => take(a, numbers[i]!, undefined));
+  });
+
+  /* One label to a line with its score on the next — the shape a copy from
+     D&D Beyond's older blocks takes: "STR", then "27 (+8)". */
+  lines.forEach((line, at) => {
+    const label = ABILITIES.find((a) => new RegExp(`^[^A-Za-z0-9]*(?:${fuzzyLabel(ABILITY_LABEL[a])})[^A-Za-z0-9]*$`, 'i').test(line));
+    if (!label) return;
+    const next = lines.slice(at + 1, at + 3).find((l) => l.trim());
+    const m = next ? new RegExp(`^[^\\S\\n]*(\\d{1,2})\\b(?:[^\\S\\n]*\\(?[^\\S\\n]*(${MOD}))?`).exec(next) : null;
+    if (m) take(label, Number(m[1]), m[2]);
+  });
+
+  /* Whatever no row of labels gave is read by its own label instead, which
+     is slower to satisfy and impossible to get out of order.
+
+     The gap used to be `[^0-9a-z]`, and the `i` flag applies inside a
+     negated class too — so it excluded capitals as well and the gap could
+     hold no letters at all. "STR MOD 18" has MOD in the way and returned
+     nothing, which silently became a score of 10. The class now excludes
+     only digits, which the flag cannot touch, so the flag is free to do
+     the one job it was there for: matching a label OCR gave back as
+     "wis". */
+  const withoutBonuses = text.replace(BONUS_LINE, '');
+  const missing: Ability[] = [];
+  for (const a of ABILITIES) {
+    if (scores[a] !== undefined) continue;
+    const m = scoreAfter(a).exec(withoutBonuses);
+    if (m) take(a, Number(m[1]), m[2]);
+    else missing.push(a);
+  }
+  return { scores, missing, corrected };
 }
 
 /* ---------------- Entries ---------------- */
@@ -315,7 +486,9 @@ const LAST_HEADER = /^(?:Proficiency Bonus|Challenge|CR)(?![a-z])[^\n]*$/gim;
 
 /* Everything that announces itself at the start of a line in the top half of
    a block. Used to tell a header apart from the tail of the one above it. */
-const HEADER_LABEL = /^[ \t]*(?:Armor Class|AC|Initiative|Hit Points|HP|Speed|Spd|Saving Throws|Saves|Skills|Gear|Damage Vulnerabilities|Vulnerabilities|Damage Resistances|Resistances|Damage Immunities|Immunities|Condition Immunities|Senses|Languages|Challenge|CR|Proficiency Bonus|PB|STR|DEX|CON|INT|WIS|CHA)\b/i;
+/* Followed by anything but a letter: recognition glues a label to its number
+   — "Armor Class15" — and that is still the armour class line, not a name. */
+const HEADER_LABEL = /^[ \t]*(?:Armor Class|AC|Initiative|Hit Points|HP|Speed|Spd|Saving Throws|Saves|Skills|Gear|Damage Vulnerabilities|Vulnerabilities|Damage Resistances|Resistances|Damage Immunities|Immunities|Condition Immunities|Senses|Languages|Challenge|CR|Proficiency Bonus|PB|STR|DEX|CON|INT|WIS|CHA)(?![a-z])/i;
 
 /**
  * "Pack Tactics. The wolf has Advantage…" split into its name and its body.
@@ -590,22 +763,95 @@ export function parseStatBlock(input: string): ParseResult {
      heading from the next column over, and the challenge rating, which this
      style of block prints in the top right corner beside the title. */
   const HEADING_TAIL = /\s+(?:ACTIONS?|BONUS ACTIONS?|REACTIONS?|LEGENDARY ACTIONS?|TRAITS?|LAIR ACTIONS?|(?:CR|Challenge)[ \t]*[\d/]+(?:[ \t]*\([^)]*\))?)\s*$/i;
-  const titleish = (line: string): boolean =>
-    line.replace(HEADING_TAIL, '').trim().length >= 3
-    && !HEADER_LABEL.test(line)
-    && !headingFor(line)
-    && !SIZES.some((z) => new RegExp(`^${z}\\b`, 'i').test(line));
-  const chosen = lines.slice(0, 4).find(titleish);
-  if (chosen === undefined) report.missing.push('Name');
-  const printed = (chosen ?? 'Monster').replace(HEADING_TAIL, '').trim();
+  /* And what recognition reads off the frame itself, at either end of the
+     title: a run of capital E's from a rule ("EE", "Eee"), dashes and
+     underscores, sometimes ending on a letter or two — "EEEEEEE–E–E–_–_mms".
+     A junk word is capital E's and rule marks only, or has a rule mark in
+     it, so "Eel" and "Eerie" are still words. */
+  const JUNK_WORD = /^(?:[E_\-–—=~|.]{2,}|(?=\S*[_\-–—=~|])[Ee_\-–—=~|.]{2,}[a-z]{0,3}|[eE]{2,})$/;
+  const markOnly = (w: string): boolean => /^[^\p{L}\p{N}]{1,3}$/u.test(w);
+  const tokens = (line: string): string[] => line.replace(HEADING_TAIL, '').trim().split(/\s+/).filter(Boolean);
+  const clean = (line: string): string => {
+    const list = tokens(line);
+    while (list.length > 1 && JUNK_WORD.test(list[0]!)) list.shift();
+    while (list.length > 1 && (JUNK_WORD.test(list[list.length - 1]!) || markOnly(list[list.length - 1]!))) list.pop();
+    return list.join(' ');
+  };
+  const junkOnly = (line: string): boolean => tokens(line).every((w) => JUNK_WORD.test(w) || markOnly(w));
+  const isMeta = (line: string): boolean => SIZES.some((z) => new RegExp(`^${z}\\b`, 'i').test(line));
+  /* Two letters or digits, one of them a letter: big quote marks round a name
+     come back as a line of their own — 'n" "' — which is not the name, while
+     "X01", "K-9" and "Oz" are. */
+  const titleish = (line: string): boolean => {
+    const text = clean(line);
+    return (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= 2 && /\p{L}/u.test(text)
+      && !junkOnly(line)
+      && !HEADER_LABEL.test(line)
+      && !headingFor(line)
+      && !isMeta(line);
+  };
+  /* Nor is one short word in small letters when a title follows it: "ssa",
+     "sss" and "eee]" over "ALYXIAN THE CALLOUS" are a decorated border read as
+     writing. Typed in on its own, "imp" is still a name. */
+  const speck = (line: string): boolean => {
+    const ws = clean(line).split(/\s+/);
+    return ws.every((w) => /^[^A-Za-z]*[a-z]{1,4}[^A-Za-z]*$/.test(w)) && ws.join('').replace(/[^a-z]/g, '').length <= 8;
+  };
+  /* A name of one or two characters — "Oz", "K-9" — is taken only straight
+     over the size and type. Two characters anywhere else are far more often
+     a frame read as writing: "Xe", "Ep" and "Of" above the real title. */
+  const short = (line: string): boolean => (clean(line).match(/[\p{L}\p{N}]/gu) ?? []).length < 3;
+  const at = lines.slice(0, 4).findIndex((line, k) =>
+    titleish(line)
+    && !(speck(line) && lines[k + 1] !== undefined && titleish(lines[k + 1]!) && !speck(lines[k + 1]!))
+    && (!short(line) || (lines[k + 1] !== undefined && isMeta(lines[k + 1]!))));
+  if (at < 0) report.missing.push('Name');
+  let printed = at >= 0 ? clean(lines[at]!) : 'Monster';
+  /* A long name wraps in a narrow column — "Booyahg Slave of the Great" over
+     "Old One" — and the second line is still the name when the size and type
+     come straight after it. Only a line that cannot have ended the name
+     continues it: one that stops on "of" or "the", or that ran to the width
+     of a column. "Strahd von Zarovich" over "Lord of Barovia" is a name and
+     an epithet. */
+  const next = at >= 0 ? lines[at + 1] : undefined;
+  const after = at >= 0 ? lines[at + 2] : undefined;
+  const unfinished = /\b(?:of|the|and|a|an|in|on|to|from|de|du|von|van|der|la|le)$/i.test(printed) || printed.length >= 24;
+  if (next && after && isMeta(after) && titleish(next) && !/\d/.test(next)
+    && next.trim().split(/\s+/).length <= 4 && unfinished) {
+    printed = `${printed} ${clean(next)}`;
+  }
+  /* Small capitals come back from recognition with their case scrambled:
+     "LicH KING", "Drow GUARD", "HAzLIK". None of these is how anyone writes
+     a name — a word ending on a capital straight after a small letter, a
+     word of capitals with one small letter inside it, or a word of capitals
+     beside a word that has small letters — so each means the title was set
+     in capitals, and it is read as capitals. A short run of capitals is an
+     acronym ("UFO Pilot", "the DM's Darling") and a Roman numeral is
+     capitals on purpose; neither decides anything. */
+  const nameWords = printed.split(/[\s-]+/)
+    .map((w) => w.replace(/['’]s$/i, '').replace(/[^A-Za-z]/g, '')).filter(Boolean);
+  const roman = (w: string) => /^[IVXLCDM]+$/.test(w);
+  const capitals = (w: string) => w.length >= 4 && !roman(w) && /^[A-Z]+$/.test(w);
+  const scrambled = nameWords.some((w) => /[a-z][A-Z]$/.test(w))
+    || nameWords.some((w) => w.length >= 3 && /[a-z]/.test(w.slice(1))
+      && (w.match(/[A-Z]/g) ?? []).length >= (w.length * 2) / 3)
+    || (nameWords.some(capitals) && nameWords.some((w) => /[a-z]/.test(w)));
+  if (scrambled) printed = printed.toUpperCase();
+  /* Title case, with the small words small — except at the start, which a
+     quote mark in front of the name does not move. */
   block.name = /[a-z]/.test(printed) ? printed : printed.toLowerCase()
     .replace(/\b[a-z]/g, (c) => c.toUpperCase())
-    .replace(/\b(Of|The|And|A|An|In|On|To|From)\b/g, (w, _m, at: number) => (at === 0 ? w : w.toLowerCase()));
+    .replace(/\b(Of|The|And|A|An|In|On|To|From)\b/g, (w, _m, at: number, all: string) =>
+      (/^[^A-Za-z]*$/.test(all.slice(0, at)) ? w : w.toLowerCase()))
+    .replace(/\b(I{1,3}|IV|VI{0,3}|IX|XI{0,3})$/i, (w) => w.toUpperCase());
   report.took.push(`Name: ${block.name}`);
 
   /* "Huge Dragon, Chaotic Evil" — each part optional, in any of the casings
      the different generators use. */
-  const meta = lines.slice(1, 6).find((l) => SIZES.some((s) => new RegExp(`^${s}\\b`, 'i').test(l)));
+  /* From the line after the name — or from the top when recognition lost the
+     name, as it does with a large decorated title, and the size line is the
+     first thing it read. */
+  const meta = lines.slice(at >= 0 ? at + 1 : 0, 6).find((l) => SIZES.some((s) => new RegExp(`^${s}\\b`, 'i').test(l)));
   if (meta) {
     const size = SIZES.find((s) => new RegExp(`^${s}\\b`, 'i').test(meta));
     if (size) block.size = size as SizeId;
@@ -689,10 +935,17 @@ export function parseStatBlock(input: string): ParseResult {
     report.missing.push('Speed');
   }
 
+  /* One unreadable label used to throw away the five scores that were read.
+     Four or more is a table recognition damaged, so what was read is kept
+     and only the gap is reported; fewer is no table at all, and whatever
+     matched is a number in the prose. */
   const abilities = readAbilities(text);
-  if (abilities) {
-    block.abilities = abilities;
-    report.took.push(`Ability scores ${ABILITIES.map((a) => abilities[a]).join(' ')}`);
+  const read = ABILITIES.filter((a) => abilities.scores[a] !== undefined);
+  if (read.length >= 4) {
+    for (const a of read) block.abilities[a] = abilities.scores[a]!;
+    report.took.push(`Ability scores ${ABILITIES.map((a) => abilities.scores[a] ?? '?').join(' ')}`);
+    for (const a of abilities.missing) report.missing.push(`${ABILITY_WORD[a].split('|')[1]} score`);
+    for (const note of abilities.corrected) report.unsure.push(note);
   } else {
     report.missing.push('Ability scores');
   }
@@ -741,13 +994,13 @@ export function parseStatBlock(input: string): ParseResult {
      columns disagreeing is the whole signal. Only consulted when there was no
      Saving Throws line, so a block that has one is left alone. */
   if (!block.saves.length) {
-    const row = /\b(STR|DEX|CON|INT|WIS|CHA)\b[^\S\n]*\d{1,2}[^\S\n]+([+-][^\S\n]?\d+)[^\S\n]+([+-][^\S\n]?\d+)/gi;
     const found: Ability[] = [];
-    for (const m of text.matchAll(row)) {
-      const which = ABILITIES.find((a) => ABILITY_LABEL[a].toLowerCase() === (m[1] ?? '').toLowerCase());
-      const mod = Number((m[2] ?? '').replace(/\s+/g, ''));
-      const save = Number((m[3] ?? '').replace(/\s+/g, ''));
-      if (which && Number.isFinite(mod) && Number.isFinite(save) && save !== mod) found.push(which);
+    for (const a of ABILITIES) {
+      const row = new RegExp(`${labelPattern(a)}[^\\S\\n]*\\d{1,2}[^\\S\\n]+(${MOD})[^\\S\\n]+(${MOD})`, 'i').exec(text);
+      if (!row) continue;
+      const mod = signed(row[1]!);
+      const save = signed(row[2]!);
+      if (Number.isFinite(mod) && Number.isFinite(save) && save !== mod) found.push(a);
     }
     if (found.length) {
       block.saves = found;

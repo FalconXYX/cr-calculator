@@ -6,6 +6,7 @@
    back in — which is worth more than any fixture, because it is three
    thousand blocks the parser has never been tuned against. */
 
+import { readFileSync } from 'node:fs';
 import * as S from '../src/lib/statblock.ts';
 import { ABILITIES } from '../src/lib/statblock.ts';
 import type { StatBlock } from '../src/lib/statblock.ts';
@@ -186,6 +187,153 @@ is('and a wrapped line is put back on the end of its sentence',
   ocr.block.entries.action[1]?.text.endsWith('Slashing damage.'), true);
 is('nothing was filed as a trait', ocr.block.entries.trait.length, 0);
 
+console.log('\n--- ability scores the way pictures give them back ---');
+/* A real upload: a Homebrewery 2024 block whose ability table is set in small
+   capitals. Recognition glued Constitution to its score — "CoN22" — and the
+   label lost its word boundary, so all six scores were thrown away while the
+   saves, read off the same rows, came through. */
+const lich = parseStatBlock(readFileSync(new URL('./fixtures/lich-king-ocr.txt', import.meta.url), 'utf8'));
+is('a label glued to its score is still read',
+  S.ABILITIES.map((a) => lich.block.abilities[a]).join(' '), '24 18 22 16 18 20');
+is('- and nothing is missing', lich.report.missing.join('; '), '');
+is('- the saves still come off the table', lich.block.saves.join(','), 'str,wis,cha');
+is('- and the small-capital title reads as a name', lich.block.name, 'Lich King');
+
+const table = (rows: string[]) => parseStatBlock([
+  'Thing', 'Medium Beast, Unaligned', 'Armor Class 12', 'Hit Points 20 (3d8 + 6)', ...rows,
+  'Challenge 1', 'ACTIONS', 'Bite. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Piercing damage.',
+].join('\n'));
+const scores = (r: ReturnType<typeof parseStatBlock>) => S.ABILITIES.map((a) => r.block.abilities[a]).join(' ');
+
+/* One unreadable label used to cost the other five. */
+const damaged = table(['STR 24 +7 +14 Dex 18 +4 +4 C@N 22 +6 +6', 'INT 16 +3 +3 Wis 18 +4 +11 CHA 20 +5 +12']);
+is('five readable scores are kept when one label is not', scores(damaged), '24 18 10 16 18 20');
+is('- and only the one that was lost is reported',
+  damaged.report.missing.filter((m) => /score/i.test(m)).join('; '), 'Constitution score');
+is('a block with no table at all still reports the scores missing',
+  table(['Its Strength is legendary.']).report.missing.includes('Ability scores'), true);
+
+/* A two-column crop hands the table back in halves, sometimes twice. */
+const halves = table(['STR DEX CON', '', '20 (+5) 10 (+0) 19 (+4)', 'Languages —', 'INT WIS', '2 (4) 12 (+1)', '', 'INT wis CHA', '2 (4)  12(+1) 5-3)']);
+is('a table split three and three is read by position', scores(halves), '20 10 19 2 12 5');
+
+/* "20(+5 3(4)": a bracket left open must not swallow the next score. */
+is('an unclosed bracket does not take the next score with it',
+  scores(table(['STR DEX CON INT wis CHA', '', '22 (+6) 9(1) 20(+5 3(4) 11(+0) 1(5)'])), '22 9 20 3 11 1');
+is('- nor does one that lost its minus sign',
+  scores(table(['STR DEX CON INT wis CHA', '1(-5) 20(+5 10(+0) 6(2) 12(+1) 6(2)'])), '1 20 10 6 12 6');
+
+/* Scores beside their labels on one line are not a row of labels with the
+   scores below: the numbers on the next lines belong to something else. */
+is('scores on the label line are not read from the lines under it',
+  scores(table(['STR 9 DEX 14 CON 11 INT 17 WIS 12 CHA 11', 'Senses darkvision 60 ft., passive Perception 11 12 13 14 15'])),
+  '9 14 11 17 12 11');
+
+/* Small capitals come back with a letter doubled into a lower-case copy of
+   itself — every one of these is verbatim from a picture of a Homebrewery
+   2024 block — and I, O and S come back as their look-alikes. */
+is('small-capital labels doubled by recognition are still labels',
+  scores(table(['STR10 +0 +0 DEXx15 +2 +2 COoN 11 +0 +0', 'INT 13 +1 +1 WiIs15 +2 +2 CHA14 +2 +2'])), '10 15 11 13 15 14');
+is('- and a three-times I as well',
+  scores(table(['STR 10 +0 +0 DEX 15 +2 +2 CON16 +3 +3', 'INT 15 +2 +5 WIiIs20 +5 +8 CHA 12 +1 +4'])), '10 15 16 15 20 12');
+is('look-alikes for I, O and S',
+  scores(table(['5TR 10 +0 +0 DEX 15 +2 +2 C0N 16 +3 +3', '1NT 15 +2 +2 Wl5 20 +5 +5 CHA 12 +1 +1'])), '10 15 16 15 20 12');
+is('a lower-case label is still a label', scores(table(['str 8 dex 14 con 11 int 5 wis 12 cha 6'])), '8 14 11 5 12 6');
+
+/* The modifier printed beside a score is a check digit. Recognition reads
+   the two thin 1s of 11 as one; the +0 beside it says it was 10 or 11. */
+const eleven = table(['STR 10 +0 +0 DEX 16 +3 +3 CON 10 +0 +0', 'INT 1 +0 +0 WIS 10 +0 +2 CHA 16 +3 +5']);
+is('a score that lost a digit is put back by its modifier', scores(eleven), '10 16 10 11 10 16');
+is('- and the correction is reported', eleven.report.unsure.some((u) => /Intelligence read as 1, but beside \+0 it is 11/.test(u)), true);
+is('a score that agrees with its modifier is left alone',
+  scores(table(['STR 1 -5 -5 DEX 20 +5 +5 CON 10 +0 +0', 'INT 6 -2 -2 WIS 12 +1 +1 CHA 6 -2 -2'])), '1 20 10 6 12 6');
+is('a disagreement that is not a lost digit is left as read',
+  scores(table(['STR 18 +8 +8 DEX 15 +2 +2 CON 10 +0 +0', 'INT 6 -2 -2 WIS 12 +1 +1 CHA 6 -2 -2'])), '18 15 10 6 12 6');
+
+/* Small screenshots: the bracket after a score is read as more digits, and
+   a cell can be lost outright. Each cell ends on its bracket, so one that
+   cannot be read costs that score and no other. */
+is('a bracket read as digits still gives the score',
+  scores(table(['STR DEX CON INT WIS CHA', '23(+6) 18(+4) 21(+s) 1542) 16(+3)  20(+5)'])), '23 18 21 15 16 20');
+is('an 8 that lost "(-" is not an 81', scores(table(['STR DEX CON INT wis CHA', '21 (+5) 81) 17(+3) 6(2) 10 (+0) 8(1)'])), '21 8 17 6 10 8');
+const lostCell = table(['STR DEX CON INT WIS CHA', '16(4+3) 1542) 15(+2) 91) n@#o)  14(+2)']);
+is('an unreadable cell costs only its own score', scores(lostCell), '16 15 15 9 10 14');
+is('- which is reported by name', lostCell.report.missing.filter((m) => /score/i.test(m)).join('; '), 'Wisdom score');
+is('a cell read as 0 is a lost score, not a score of 0',
+  scores(table(['STR DEX CON INT WIS CHA', '10(+0) 15(+2) M0) 13(+1) 15(+2) 14(+2)'])).split(' ')[2], '10');
+is('nor is one whose digits start with a 0',
+  table(['STR DEX CON', '10 (+0) 10(+0) 10 (+0)', 'INT wis CHA', '060) 1040) 1060)']).block.abilities.int, 10);
+
+/* Old-style figures draw a zero as an o. */
+is('an o beside digits is a zero', normalize('unleashes frost in a 6o-foot cone, range 200/o ft.'),
+  'unleashes frost in a 60-foot cone, range 200/0 ft.');
+is('- and an o where a rating goes', normalize('Challenge o (10 XP)'), 'Challenge 0 (10 XP)');
+is('- but not one inside a word', normalize('the 1on1 duel, Go 5 squares'), 'the 1on1 duel, Go 5 squares');
+
+console.log('\n--- what is not an ability score ---');
+/* Found by an adversarial review of the reader. Each of these used to come
+   back as an ability score with nothing said about it. */
+const vertical = table([
+  'STR', '27 (+8)', 'DEX', '10 (+0)', 'CON', '25 (+7)', 'INT', '16 (+3)', 'WIS', '13 (+1)', 'CHA', '21 (+5)',
+  'Saving Throws DEX +6, CON +13, WIS +7, CHA +11',
+]);
+is('one label to a line, the score under it, is read (a D&D Beyond copy)', scores(vertical), '27 10 25 16 13 21');
+const lostWithSaves = table(['STR DEX CON INT WIS CHA', '9(-1) 14(+2) 11(+0) 17(+3) n@#o) 11(+0)', 'Saving Throws Int +6, Wis +4']);
+is('a lost cell is not filled from the Saving Throws line', scores(lostWithSaves), '9 14 11 17 10 11');
+is('- it is reported missing instead',
+  lostWithSaves.report.missing.filter((m) => /score/i.test(m)).join('; '), 'Wisdom score');
+is('nor from a Skills line', table(['STR DEX CON INT WIS CHA', '9(-1) 14(+2) ME) 17(+3) 12(+1) 11(+0)', 'Skills Con +4']).block.abilities.con, 10);
+is('a bonus is never a score: "WIS +1 +3" with its score lost',
+  table(['STR 10 +0 +0 DEX 12 +1 +1 CON 14 +2 +2', 'INT 10 +0 +0 WIS +1 +3 CHA 14 +2 +4']).block.abilities.wis, 10);
+const prose = table(['STR DEX CON INT WIS CHA', '18(+4) 12(+1) 14(+2) ME) ME) 11(+0)',
+  'Clash of Wills (Recharge 5–6). Intelligence-based checks against it take a 2 penalty.']);
+is('prose naming an ability is not its score', scores(prose), '18 12 14 10 10 11');
+is('- the two unread scores are reported',
+  prose.report.missing.filter((m) => /score/i.test(m)).join('; '), 'Intelligence score; Wisdom score');
+is('modifiers wrapped onto the line under the scores',
+  scores(table(['STR DEX CON INT WIS CHA', '20 12 17 3 12 7', '(+5) (+1) (+3) (-4) (+1) (-2)'])), '20 12 17 3 12 7');
+const contradicts = table(['STR 16 +4 +6 DEX 12 +1 +1 CON 14 +2 +2', 'INT 10 +0 +0 WIS 12 +1 +1 CHA 8 -1 -1']);
+is('a score its own modifier contradicts is kept but reported',
+  contradicts.report.unsure.some((u) => /Strength reads 16, but its modifier is \+4/.test(u)), true);
+
+console.log('\n--- names the way pictures give them back ---');
+const named = (top: string[]) => parseStatBlock([...top, 'Large Construct, Unaligned', 'Armor Class 17',
+  'Hit Points 102 (10d10 + 50)', 'STR 22 DEX 9 CON 20 INT 3 WIS 11 CHA 1', 'Challenge 4'].join('\n')).block.name;
+is('quote marks on a line of their own are not the name', named(['n" "', 'THE DEMOGORGON']), 'The Demogorgon');
+is('a mark read off the frame is not part of the name', named(['DIRT-UNDER-NAILS ee']), 'Dirt-Under-Nails');
+is('a name that wraps onto a second line is put back together',
+  named(['Booyahg Slave of the Great', 'Old One']), 'Booyahg Slave of the Great Old One');
+is('a name in mixed case on purpose is left alone', named(['MacLeod the Bold']), 'MacLeod the Bold');
+is('small capitals read as a capital word beside a title-case one', named(['Drow GUARD']), 'Drow Guard');
+is('- and as a capital word with one small letter in it', named(['HAzLIK']), 'Hazlik');
+is('- and the same, hyphenated', named(['DIrT-UNDER-NAILS']), 'Dirt-Under-Nails');
+is('a Roman numeral is not small capitals', named(['Gnoll Pack Lord II']), 'Gnoll Pack Lord II');
+is('- and keeps its capitals in a title set in capitals', named(['GNOLL PACK LORD II']), 'Gnoll Pack Lord II');
+is('a decorated border read as a short word is not the name', named(['ssa', 'ALYXIAN THE CALLOUS']), 'Alyxian the Callous');
+is('- nor is one with a bracket on it', named(['eee]', 'COMMONER']), 'Commoner');
+const noTitle = parseStatBlock(['Huge Beast, Unaligned', 'Armor Class15', 'Hit Points 68 (8d12 + 16)', 'Speed 30 ft.',
+  'STR DEX CON INT WIS CHA', '19 (+4) 11 (+0) 15 (+2) 2(-4) 12 (+1) 5(-3)'].join('\n'));
+is('an armour class glued to its number is not taken for the name', noTitle.block.name, 'Monster');
+is('- the name is reported missing instead', noTitle.report.missing.includes('Name'), true);
+is('- and the armour class is still read', noTitle.block.acValue, 15);
+is('- and so is the size line, when it is the first line there is', `${noTitle.block.size} ${noTitle.block.type}`, 'Huge Beast');
+is('a short code name is a name', named(['X01']), 'X01');
+is('two letters read off the frame above the title are not the name', named(['Xe', 'BEARDED DEVIL']), 'Bearded Devil');
+is('- nor is a stray "Of", which would have been joined on', named(['of', 'Kettlesteam the Kenku']), 'Kettlesteam the Kenku');
+is('- nor a few short words in small letters', named(['mm, mee', 'SCREAMING DEVILKIN']), 'Screaming Devilkin');
+is('- and so is one with a hyphen', named(['K-9']), 'K-9');
+is('- and a two-letter one in quotes', named(['"Oz"']), '"Oz"');
+is('a first word beginning "Ee" is a word', named(['Eel Swarm']), 'Eel Swarm');
+is('an epithet under the name is not part of it', named(['Strahd von Zarovich', 'Lord of Barovia']), 'Strahd von Zarovich');
+is('a rule read as a line of E’s under the name is not part of it', named(['Lich King', 'Eee']), 'Lich King');
+is('an acronym is not small capitals', named(['UFO Pilot']), 'UFO Pilot');
+is('- nor is a possessive one', named(["The DM's Darling"]), "The DM's Darling");
+is('a short name typed in small letters is still a name', named(['imp']), 'imp');
+is('a letter outside the Latin alphabet is not a mark', named(['Project Ω']), 'Project Ω');
+is('an o inside a word is not a zero', normalize('H2O Elemental'), 'H2O Elemental');
+is('a rule read in front of the title is not part of it',
+  named(['EE EEEEEEE–E–E–_–_–_mms "THE DEMOGORGON"']), '"The Demogorgon"');
+
 /* "Hit:" and "Failure:" open clauses. Requiring a full stop after the name is
    what stops half an attack line becoming an action of its own. */
 const clauses = parseStatBlock([
@@ -280,9 +428,18 @@ is('one cut where there is one', gutters(page([[20, 180], [220, 380]])).length, 
 is('two cuts where there are three columns',
   gutters(page([[10, 120], [150, 250], [280, 390]])).length, 2);
 is('and none at all on a single column', gutters(page([[20, 380]])).length, 0);
+/* A second cut found to the LEFT of the first. The edges used to be taken in
+   the order the cuts were found, so the left strip was searched again and the
+   same cut came back twice — and the page between them was read twice, once
+   as a column of negative width. */
+const leftward = gutters(page([[10, 120], [150, 255], [290, 390]]));
+is('a cut found left of the first is not found twice', leftward.length, 2);
+is('- and the cuts come back in order across the page',
+  leftward.every((c, i) => i === 0 || c.start > leftward[i - 1]!.end), true);
 /* The first cut is still found by the old rule, in the middle of the page,
    so nothing that reads as one column today starts being split in two. */
 is('a wide margin is still not a column', gutters(page([[120, 280]])).length, 0);
+
 
 console.log('\n--- the terser house style, as recognition gives it back ---');
 /* A real block that read as almost nothing. Every line below is a different

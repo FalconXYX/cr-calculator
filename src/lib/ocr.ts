@@ -74,6 +74,13 @@ function recogniser(): Promise<Worker> {
          where the brightness was too near the middle to call. */
       await w.setParameters({ tessedit_do_invert: '0' });
       return w;
+    })
+    /* A recogniser that could not be fetched is not kept: holding on to the
+       failure meant every later picture failed too, even once the network
+       was back, until the page was reloaded. */
+    .catch((e: unknown) => {
+      worker = null;
+      throw e;
     });
   return worker;
 }
@@ -108,6 +115,18 @@ const MIN_SIDE = 1000;
  * exists for a small crop and must stay free to double it.
  */
 const MIN_WIDTH = 1200;
+
+/**
+ * The narrowest picture worth reading as it is.
+ *
+ * A screenshot taken at 100% on an ordinary display draws letters a dozen
+ * pixels tall, and the recogniser reads those as noise: "15(+2)" came back
+ * "1542)" and "11(+0)" as "ME)". Drawn at twice the size — what a high
+ * density display would have captured — the same picture reads cleanly. The
+ * pixel cap keeps a long one-column page from becoming a slow one.
+ */
+const MIN_READ_WIDTH = 1600;
+const MAX_PIXELS = 6_000_000;
 
 /**
  * Where the page divides into two columns, or nothing if it does not.
@@ -224,7 +243,12 @@ export function gutters(
   if (!first) return [];
   const cuts = [first];
   for (let more = 0; more < 2; more++) {
-    const edges = [0, ...cuts.flatMap((c) => [c.start, c.end]), frame.width];
+    /* In order across the page. A cut found left of an earlier one used to
+       leave the edges out of order, so the same strip was searched again and
+       the same cut added twice — and the picture between them was read twice
+       over, once as a column of negative width. */
+    const ordered = [...cuts].sort((a, b) => a.start - b.start);
+    const edges = [0, ...ordered.flatMap((c) => [c.start, c.end]), frame.width];
     let added: { start: number; end: number } | null = null;
     for (let i = 0; i < edges.length - 1 && !added; i += 2) {
       const from = edges[i]!;
@@ -280,10 +304,15 @@ function slice(
 async function prepare(image: Blob): Promise<{ parts: Blob[]; unsure: boolean }> {
   const bitmap = await createImageBitmap(image);
   const longest = Math.max(bitmap.width, bitmap.height);
-  const scale = longest > MAX_SIDE
-    ? Math.max(MAX_SIDE / longest, Math.min(1, MIN_WIDTH / bitmap.width))
-    : longest < MIN_SIDE ? Math.min(2, MIN_SIDE / longest)
-      : 1;
+  const up = bitmap.width < MIN_READ_WIDTH
+    ? Math.max(1, Math.min(2, MIN_READ_WIDTH / bitmap.width,
+      Math.sqrt(MAX_PIXELS / (bitmap.width * bitmap.height))))
+    : 1;
+  const scale = up > 1 ? up
+    : longest > MAX_SIDE
+      ? Math.max(MAX_SIDE / longest, Math.min(1, MIN_WIDTH / bitmap.width))
+      : longest < MIN_SIDE ? Math.min(2, MIN_SIDE / longest)
+        : 1;
 
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
@@ -380,9 +409,14 @@ export async function readImage(image: Blob, onProgress: OcrProgress): Promise<s
        continuing the last sentence of the left one. */
     return out.filter(Boolean).join('\n\n');
   } finally {
-    listener = null;
-    piece = 0;
-    pieces = 1;
+    /* Only if it is still this read's. A second picture chosen while this one
+       was reading has its own listener by now, and clearing that would freeze
+       its progress bar until it finished. */
+    if (listener === onProgress) {
+      listener = null;
+      piece = 0;
+      pieces = 1;
+    }
   }
 }
 
