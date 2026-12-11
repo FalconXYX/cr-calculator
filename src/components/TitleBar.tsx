@@ -18,15 +18,28 @@ interface Props {
   onSaveProfile: () => void;
   onDeleteProfile: () => void;
   sync: GoogleSync;
+  /** Opens the guide to using the calculator. */
+  onHelp: () => void;
 }
 
 export function TitleBar({
   tierId, onTier, theme, onTheme, onReset, onVibeCheck,
-  profileNames, currentProfile, onLoadProfile, onSaveProfile, onDeleteProfile, sync,
+  profileNames, currentProfile, onLoadProfile, onSaveProfile, onDeleteProfile, sync, onHelp,
 }: Props) {
   return (
     <div className="titlebar">
-      <h1>CR Calculator</h1>
+      <div className="titlebar-left">
+        <h1>CR Calculator</h1>
+        <button
+          className="info-btn help-btn"
+          type="button"
+          aria-label="How to use the CR Calculator"
+          title="How to use the CR Calculator"
+          onClick={onHelp}
+        >
+          i
+        </button>
+      </div>
       <div className="titlebar-right">
         <span className="tb-group">
           <select

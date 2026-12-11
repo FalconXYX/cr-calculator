@@ -155,6 +155,17 @@ body {
 }
 .titlebar-right .info-btn { background: var(--head-field); border-color: var(--head-line); color: var(--head-fg); }
 
+/* The title and the button that opens the guide, kept together. */
+.titlebar-left { display: flex; align-items: center; gap: 8px; }
+.titlebar .help-btn {
+  width: 20px; height: 20px;
+  font-size: 13.5px;
+  background: var(--head-field);
+  border-color: var(--head-line);
+  color: var(--head-fg);
+}
+.titlebar .help-btn:hover { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; }
+
 .icon-btn {
   width: 27px; height: 27px; padding: 0;
   border: 1px solid var(--head-line);
@@ -413,7 +424,7 @@ button.grouptoggle:hover { color: var(--text); background: var(--line-soft); }
   cursor: pointer;
 }
 .info-btn:hover, .info-btn.open { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; }
-.info-btn.static { display: inline-flex; align-items: center; justify-content: center; vertical-align: -2px; cursor: default; }
+.info-btn.static { display: inline-flex; align-items: center; justify-content: center; vertical-align: -2px; cursor: default; pointer-events: none; }
 
 /* ---------------- Overall ---------------- */
 
@@ -1226,9 +1237,11 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   .trait-list { max-height: 46vh; }
 }
 
-@media (max-width: 520px) {
-  /* The select already reads "CR 0-4", so the label can go before the
-     title is forced to wrap. */
+@media (max-width: 850px) {
+  /* The select already reads "CR 0-4", so the label can go before the bar
+     has to wrap onto a second row — which it did between 823 and 850px once
+     the guide's button sat beside the title, and a second row comes out of
+     the height the calculator has. */
   .titlebar-right label { display: none; }
 }
 
@@ -1371,4 +1384,91 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   font-size: 11px;
   line-height: 1.4;
   color: var(--muted);
+}
+
+/* ---------------- The guide ---------------- */
+
+/* Opened as a modal <dialog>, so it sits in the top layer above everything and
+   the page behind it keeps its size. Wide enough to read comfortably, never
+   wider than the window, and its body scrolls rather than the page. */
+.guide {
+  width: min(600px, calc(100vw - 24px));
+  max-height: min(86vh, 900px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.guide[open] { display: flex; flex-direction: column; }
+.guide::backdrop { background: rgba(10, 10, 8, .55); }
+.guide-head {
+  padding: 10px 16px;
+  background: var(--head-bg);
+  color: var(--head-fg);
+}
+.guide-head h2 { margin: 0; font-family: var(--serif); font-size: 19px; font-style: italic; font-weight: 700; }
+.guide-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 6px; }
+/* Focused on opening so the keys scroll it; a full ring round the whole text
+   would look like an error, so the edge is marked quietly instead. */
+.guide-body:focus { outline: none; }
+.guide-body:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-bg); }
+/* The page behind stays put while the guide is open: on a phone, scrolling
+   the guide's text used to scroll the calculator under it, and a newcomer
+   closed it to find themselves halfway down the page. Hiding the overflow also
+   takes away the page's scrollbar, so where that bar takes up room (Windows,
+   or a Mac set to always show it) its width is kept as padding, measured as
+   the guide opens, and the calculator behind doesn't jump sideways. */
+html:has(dialog.guide[open]) { overflow: hidden; padding-right: var(--guide-scrollbar, 0px); }
+.guide-body p { margin: 0 0 8px; }
+.guide-lead { font-size: 15.5px; }
+.guide-steps { margin: 12px 0 0; padding-left: 22px; }
+.guide-steps > li { margin-bottom: 14px; padding-left: 4px; }
+.guide-steps > li::marker { font-family: var(--serif); font-weight: 700; color: var(--accent); }
+.guide-steps h3 {
+  margin: 0 0 4px;
+  font-family: var(--serif);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.guide-steps ul { margin: 0 0 8px; padding-left: 20px; }
+.guide-steps ul li { margin-bottom: 3px; }
+.guide-body .guide-tip {
+  margin: 4px 0 12px;
+  padding: 9px 12px;
+  border-left: 3px solid var(--accent-solid);
+  background: var(--accent-bg);
+}
+.guide .info-btn.static { width: 17px; height: 17px; }
+.guide-foot {
+  display: flex; justify-content: flex-end;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-soft);
+}
+/* A deeper blue than the page's accent: white on the lighter one is too faint
+   to read at this size. */
+.guide-ok {
+  min-width: 90px;
+  padding: 7px 18px;
+  border: 1px solid #17699f;
+  border-radius: 3px;
+  background: #17699f;
+  color: #fff;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.guide-ok:hover { background: #125a8a; border-color: #125a8a; }
+.guide-ok:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 460px) {
+  .guide { font-size: 14.5px; }
+  .guide-body { padding: 12px 14px 4px; }
+  .guide-steps { padding-left: 18px; }
 }

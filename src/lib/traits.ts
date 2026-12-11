@@ -241,12 +241,12 @@ export const TRAITS: Trait[] = [
 export const STAT_TRAITS: Trait[] = [
   {
     id:'damageResistance', name:'[Damage Resistance(s)]',
-    desc:'The creature takes half damage from one or more damage types. Only tick this when the party cannot readily bypass it — resistance to nonmagical bludgeoning, piercing and slashing is the usual case.',
+    desc:'The creature takes half damage from some damage types. Tick this when it resists three or more — nonmagical bludgeoning, piercing and slashing count as three. One or two don\'t need it.',
     effect:'Multiplies effective HP: x2 at CR 0-4, x1.5 at 5-10, x1.25 at 11-16, x1 at 17+. Actual HP does not change.',
   },
   {
     id:'damageImmunity', name:'[Damage Immunity(ies)]',
-    desc:'The creature ignores one or more damage types entirely. As with resistances, only count it when the party cannot easily work around it.',
+    desc:'The creature ignores some damage types entirely. Tick this when it is immune to three or more. One or two don\'t need it.',
     effect:'Multiplies effective HP: x2 at CR 0-4, x2 at 5-10, x1.5 at 11-16, x1.25 at 17+. Takes precedence over resistances.',
   },
   {

@@ -156,7 +156,7 @@ export function TraitsPanel({
         />
       </div>
       <p className="tip">
-        Hover or tap <span className="info-btn static" aria-hidden="true">i</span> for what a
+        Hover or tap <span className="info-btn static" role="img" aria-label="info button">i</span> for what a
         trait does and how it changes the CR.
       </p>
 

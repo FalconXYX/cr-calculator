@@ -19,12 +19,32 @@ import { defaultStatBlock, reviveStatBlock } from './lib/statblock.ts';
 import type { StatBlock } from './lib/statblock.ts';
 import { ReferencePanel } from './components/ReferencePanel.tsx';
 import { OverallBar } from './components/OverallBar.tsx';
+import { HowToUse } from './components/HowToUse.tsx';
 
 const STATE_KEY = 'cr-calc-state-v3';
 const THEME_KEY = 'cr-calc-theme';
 const REF_KEY = 'cr-calc-ref-open';
 const MONSTER_KEY = 'cr-calc-monster-open';
 const STATBLOCK_KEY = 'cr-calc-statblock-v1';
+const GUIDE_KEY = 'cr-calc-guide-seen';
+
+/**
+ * Whether the guide should open by itself on arrival.
+ *
+ * Someone who used the calculator before the guide existed already has its
+ * state saved in this browser, knows their way round, and is not greeted with
+ * instructions. Everyone else sees the guide until they press OK. The answer is
+ * settled once and remembered: the calculator saves its state on every visit,
+ * so without that a newcomer who closed the tab without pressing OK would look
+ * like a regular the next time, and never see it again.
+ */
+function guideOnArrival(): boolean {
+  const seen = readStored<boolean | null>(GUIDE_KEY, null);
+  if (seen !== null) return !seen;
+  const regular = readStored<unknown>(STATE_KEY, null) !== null;
+  writeStored(GUIDE_KEY, regular);
+  return !regular;
+}
 
 export default function App() {
   const [state, setState] = usePersistentState<CalcState>(STATE_KEY, DEFAULTS, reviveState);
@@ -58,6 +78,15 @@ export default function App() {
   }), []);
 
   const sync = useGoogleSync();
+
+  /* The guide opens by itself once, for someone new, and after that only from
+     the button beside the title. Closing it — OK, Escape or the backdrop — is
+     what counts as having read it. */
+  const [guideOpen, setGuideOpen] = useState(guideOnArrival);
+  const closeGuide = useCallback(() => {
+    setGuideOpen(false);
+    writeStored(GUIDE_KEY, true);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -169,6 +198,7 @@ export default function App() {
             onSaveProfile={saveProfile}
             onDeleteProfile={deleteProfile}
             sync={sync}
+            onHelp={() => setGuideOpen(true)}
           />
           <BaselineStrip tier={tierById(state.tierId)} />
 
@@ -220,6 +250,7 @@ export default function App() {
           currentCr={result.final.row.cr}
         />
       </div>
+      <HowToUse open={guideOpen} onClose={closeGuide} />
     </PopoverProvider>
   );
 }
