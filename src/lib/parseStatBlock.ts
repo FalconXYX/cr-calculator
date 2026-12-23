@@ -53,6 +53,9 @@ export function normalize(text: string): string {
        lost. Zero-width characters are deliberately not in this list: folding
        one to a space would insert a word break that was never there. */
     .replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ')
+    /* The British spelling, so that every AC pattern below need only know
+       one. No boundary after it: recognition glues "Armour Class15". */
+    .replace(/\bArmour Class/gi, 'Armor Class')
     /* Old-style figures draw a zero as a small round o, and recognition reads
        it as the letter: "6o-foot cone", "range 200/o", "Challenge o (10 XP)".
        Only where it touches a number standing on its own, or stands where a
@@ -187,17 +190,18 @@ function header(text: string, label: string): string | null {
 const firstNumber = (text: string, re: RegExp): number | null => {
   const found = first(text, re);
   if (found === null) return null;
-  const n = Number(found);
+  const n = Number(found.replace(/,/g, ''));
   return Number.isFinite(n) ? n : null;
 };
 
 /** The average of "19d12 + 133", as the books round it: down. */
 export function diceAverage(formula: string): number | null {
-  const m = /(\d+)\s*d\s*(\d+)\s*(?:([+-])\s*(\d+))?/i.exec(formula);
+  const m = /(\d+)\s*d\s*(\d+)\s*(?:([+\-\u2013\u2212])\s*(\d+))?/i.exec(formula);
   if (!m) return null;
   const count = Number(m[1]);
   const size = Number(m[2]);
-  const mod = m[4] ? Number(m[4]) * (m[3] === '-' ? -1 : 1) : 0;
+  /* An en dash or a true minus sign is a minus too: "(18d10 – 6)". */
+  const mod = m[4] ? Number(m[4]) * (m[3] === '+' ? 1 : -1) : 0;
   return Math.max(1, Math.floor((count * (size + 1)) / 2) + mod);
 }
 
@@ -569,8 +573,11 @@ const BARE_NAME = new RegExp(
  * of this rule — prefer whatever a bare reading made of the same line —
  * renamed some two hundred entries across the catalogue that were already
  * right, and "Response" alone costs two more, so it is not here either.
+ *
+ * Case-blind, because the AI reader strips the same words from names a model
+ * hands back, and a model writes names in capitals as readily as not.
  */
-const BODY_TAIL = /[ \t]+(?:MWA|RWA|MSA|RSA|Trigger)$/;
+export const BODY_TAIL = /\s+(?:MWA|RWA|MSA|RSA|Trigger)$/i;
 
 /**
  * An entry that is an action, in a block that never said so.
@@ -880,7 +887,8 @@ export function parseStatBlock(input: string): ParseResult {
     report.took.push(`Armor Class ${ac}${block.acNote ? ` (${block.acNote})` : ''}`);
   }
 
-  const hp = firstNumber(text, /^\s*(?:Hit Points|HP)\s*:?\s*(\d+)/im);
+  /* With its thousands comma: "Hit Points 1,050" used to be read as 1. */
+  const hp = firstNumber(text, /^\s*(?:Hit Points|HP)\s*:?\s*(\d{1,3}(?:,\d{3})+|\d+)/im);
   if (hp === null) report.missing.push('Hit Points');
   else { block.hpValue = hp; report.took.push(`Hit Points ${hp}`); }
 
@@ -975,7 +983,7 @@ export function parseStatBlock(input: string): ParseResult {
   }
   if (cr) report.took.push(`The block says CR ${cr}`);
 
-  const saves = header(text, 'Saving Throws');
+  const saves = header(text, 'Saving Throws|Saves');
   if (saves) {
     for (const a of ABILITIES) {
       if (new RegExp(`\\b${ABILITY_SHORT[a]}\\w*\\s*[+-]`, 'i').test(saves)) block.saves.push(a);

@@ -25,9 +25,11 @@
  */
 const DAMAGE_TYPE = '(?:Acid|Bludgeoning|Cold|Fire|Force|Lightning|Necrotic|Piercing|Poison|Psychic|Radiant|Slashing|Thunder)';
 const DICE = new RegExp(
-  '(?:(\\d+)\\s*)?\\(\\s*(\\d+)\\s*d\\s*(\\d+)\\s*(?:([+-])\\s*(\\d+))?(?:(?!\\d+\\s*d\\s*\\d)[^)])*\\)'
+  '(?:(\\d+)\\s*)?\\(\\s*(\\d+)\\s*d\\s*(\\d+)\\s*(?:([+\\-\u2013\u2212])\\s*(\\d+))?(?:(?!\\d+\\s*d\\s*\\d)[^)])*\\)'
   + `|(?<=\\b(?:Hit|Failure):\\s|\\bplus\\s)(\\d+)(?=\\s+(?:${DAMAGE_TYPE}\\s+)?damage\\b)`,
-  'g');
+  /* Case-blind: homebrew writes "cold damage" and "2D8" as often as the
+     books write "Cold damage" and "2d8". */
+  'gi');
 
 /** What one expression averages to. A stated average wins over the dice. */
 function averageOf(m: RegExpMatchArray): number {
@@ -37,7 +39,9 @@ function averageOf(m: RegExpMatchArray): number {
   if (m[1] !== undefined) return parseInt(m[1], 10);
   const count = parseInt(m[2]!, 10);
   const size = parseInt(m[3]!, 10);
-  const mod = m[5] ? parseInt(m[5], 10) * (m[4] === '-' ? -1 : 1) : 0;
+  /* Anything but a plus is a minus: Word and Google Docs turn "-" into an
+     en dash, and typeset blocks print a true minus sign. */
+  const mod = m[5] ? parseInt(m[5], 10) * (m[4] === '+' ? 1 : -1) : 0;
   return Math.max(0, Math.floor((count * (size + 1)) / 2) + mod);
 }
 
@@ -190,17 +194,21 @@ export const parseDamage = (text: string): number => readDamage(text).total;
 const highest = (text: string, re: RegExp): number | null => {
   let best: number | null = null;
   for (const m of text.matchAll(re)) {
-    const n = parseInt(m[1]!, 10);
+    /* An en dash or a minus sign is a minus, and parseInt reads neither. */
+    const n = parseInt(m[1]!.replace(/[\u2013\u2212]/, '-'), 10);
     if (Number.isFinite(n) && (best === null || n > best)) best = n;
   }
   return best;
 };
 
 /* Both wordings are in circulation: "+7 to hit" in the 2014 books, and
-   "Melee Attack Roll: +10" in the 2024 ones. Read either. */
+   "Melee Attack Roll: +10" in the 2024 ones. Read either, and the homebrew
+   shorthand "Claw MWA: +12" too. */
 const TO_HIT_PATTERNS: readonly RegExp[] = [
-  /([+-]?\d+)\s*to hit/gi,
-  /attack roll:\s*([+-]?\d+)/gi,
+  /([+\-\u2013\u2212]?\d+)\s*to hit/gi,
+  /attack roll:\s*([+\-\u2013\u2212]?\d+)/gi,
+  /* The sign is required: "RWA 150/600 ft., +5 to hit" puts the range there. */
+  /\b(?:MWA|RWA|MSA|RSA):?\s*([+\-\u2013\u2212]\d+)/gi,
 ];
 
 export function parseToHit(text: string): number | null {
@@ -508,7 +516,12 @@ export function parseMultiattack(raw: string): Routine | null {
      attacks" — and every clause pattern stops at a comma, not a dash, so the
      "or" between the halves was invisible and the two were added together.
      Action names use the hyphen-minus, which is a different character. */
-  const dashed = raw.replace(/\s*[\u2014\u2013]\s*/g, ', ');
+  const dashed = raw.replace(/\s*[\u2014\u2013]\s*/g, ', ')
+    /* "makes 3 attacks: 2 with its claws and 1 with its bite" — homebrew
+       counts in digits, and every pattern below counts in words. A digit
+       glued to a letter is dice, one before a slash is a use per day, and
+       one after a sign is a weapon's bonus: "+1 Longsword". */
+    .replace(/(?<![+\-\u2013\u2212])\b[1-8]\b(?!\s*\/)/g, (d) => ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][+d]!);
 
   const swap = SUBSTITUTION.exec(dashed);
   let sub: RoutinePart | undefined;

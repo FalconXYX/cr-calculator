@@ -270,7 +270,9 @@ function computeEffectiveDamage(input: EngineInput, traits: ActiveTrait[]) {
   const extra = Math.max(0, num(input.extraDamage, 0));
   if (extra) parts.push({ label: 'Off-turn / other damage', amount: `+${round1(extra)}/round` });
 
-  const value = (baseTotal + burst) / rounds + perRound + extra;
+  /* A once-per-fight trait is spread over at least three rounds, as flat mode
+     does, so that a single filled-in round does not count it every round. */
+  const value = baseTotal / rounds + burst / Math.max(3, rounds) + perRound + extra;
   return { value: round1(value), rounds, burst, perRound: perRound + extra, parts };
 }
 

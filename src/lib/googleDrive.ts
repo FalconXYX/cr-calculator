@@ -162,27 +162,37 @@ async function tokenClient(): Promise<TokenClient> {
   return client;
 }
 
-/**
- * A usable token.
- *
- * `interactive` is the difference between a button press and a page load. On
- * a page load the most Google will do without a prompt is hand back a token
- * for a grant that already exists; if it will not, that is not an error worth
- * showing anybody, it just means signed out.
- */
-async function token(interactive: boolean): Promise<string> {
-  if (held && held.until > Date.now()) return held.value;
+/** Thrown instead of asking Google for a token when no click is behind the request. */
+export class NeedsClick extends Error {}
+
+/** Opens Google's window, so only ever from a click. */
+async function ask(overrides: { prompt?: string }): Promise<string> {
   const c = await tokenClient();
   if (pending) throw new Error('Already waiting on Google sign-in.');
   return new Promise<string>((ok, no) => {
     pending = { ok, no };
     try {
-      c.requestAccessToken(interactive ? {} : { prompt: '' });
+      c.requestAccessToken(overrides);
     } catch (error) {
       pending = null;
       no(error instanceof Error ? error : new Error(String(error)));
     }
   });
+}
+
+/**
+ * A usable token.
+ *
+ * `interactive` means a click is behind the request. Google's token client
+ * always opens a window, and a browser blocks any window that does not come
+ * from a click, so without one an expired or missing token waits for the next
+ * press rather than being asked for. With one, an existing grant only flashes
+ * the window and closes it.
+ */
+async function token(interactive: boolean): Promise<string> {
+  if (held && held.until > Date.now()) return held.value;
+  if (!interactive) throw new NeedsClick('Waiting for a click to reach Google.');
+  return ask({ prompt: '' });
 }
 
 /* ---------------- Talking to Drive ---------------- */
@@ -247,18 +257,13 @@ export async function whoAmI(): Promise<Account> {
 
 /** Ask for access. Pops Google's window. */
 export async function connect(): Promise<Account> {
-  await token(true);
+  await ask({});
   return whoAmI();
 }
 
-/** Pick up a grant made on an earlier visit, or report that there is none. */
-export async function reconnect(): Promise<Account | null> {
-  try {
-    await token(false);
-  } catch {
-    return null;
-  }
-  return whoAmI();
+/** Loads Google's script ahead of time, so a later click can open its window at once. */
+export function preload(): void {
+  tokenClient().catch(() => { /* the click that needs it will report the failure */ });
 }
 
 export async function disconnect(): Promise<void> {

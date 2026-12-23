@@ -19,6 +19,10 @@ export const SIZES: readonly SizeId[] = ['Tiny', 'Small', 'Medium', 'Large', 'Hu
 export const HIT_DIE: Record<SizeId, number> =
   { Tiny: 4, Small: 6, Medium: 8, Large: 10, Huge: 12, Gargantuan: 20 };
 
+/** Token footprint in grid squares, which Foundry and Roll20 both size by. */
+export const TOKEN_SQUARES: Record<SizeId, number> =
+  { Tiny: 0.5, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 };
+
 export const CREATURE_TYPES: readonly string[] = [
   'Aberration', 'Beast', 'Celestial', 'Construct', 'Dragon', 'Elemental', 'Fey',
   'Fiend', 'Giant', 'Humanoid', 'Monstrosity', 'Ooze', 'Plant', 'Undead',

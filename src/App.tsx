@@ -67,15 +67,22 @@ export default function App() {
   const [profiles, setProfiles] = useState<Record<string, CalcState>>(readProfiles);
   const [currentProfile, setCurrentProfile] = useState('');
 
-  /* Profiles can now also change because another device changed them, so the
-     shelf is read back whenever anything writes to it rather than only when
-     this tab is the one doing the writing. */
-  useEffect(() => watchStored((key) => {
-    if (key !== PROFILE_KEY) return;
-    const shelf = readProfiles();
-    setProfiles(shelf);
-    setCurrentProfile((name) => (name && !shelf[name] ? '' : name));
-  }), []);
+  /* Profiles can now also change because another device or another tab
+     changed them, so the shelf is read back whenever anything writes to it.
+     watchStored only hears this tab's writes; the storage event brings the
+     writes made in other tabs. */
+  useEffect(() => {
+    const refresh = (key: string | null) => {
+      if (key !== PROFILE_KEY) return;
+      const shelf = readProfiles();
+      setProfiles(shelf);
+      setCurrentProfile((name) => (name && !shelf[name] ? '' : name));
+    };
+    const onStorage = (e: StorageEvent) => refresh(e.key);
+    window.addEventListener('storage', onStorage);
+    const unwatch = watchStored(refresh);
+    return () => { unwatch(); window.removeEventListener('storage', onStorage); };
+  }, []);
 
   const sync = useGoogleSync();
 
@@ -137,18 +144,23 @@ export default function App() {
     const suggested = currentProfile || `Monster ${Object.keys(profiles).length + 1}`;
     const name = window.prompt('Save this calculation as:', suggested)?.trim();
     if (!name) return;
+    /* The suggested name can belong to a profile already on the shelf once an
+       earlier one has been deleted, so replacing another profile is asked. */
+    if (profiles[name] && name !== currentProfile && !window.confirm(`Replace “${name}”?`)) return;
     setProfiles(putProfile(name, state));
     setCurrentProfile(name);
   }, [currentProfile, profiles, state]);
 
   const loadProfile = useCallback((name: string) => {
     if (!name) { setCurrentProfile(''); return; }
-    const saved = profiles[name];
+    /* Read from storage, not the in-memory shelf, so a profile another tab
+       saved since this one last refreshed is the one that loads. */
+    const saved = readProfiles()[name];
     if (!saved) return;
     setState(reviveState(saved));
     setCurrentProfile(name);
     setSearch('');
-  }, [profiles, setState]);
+  }, [setState]);
 
   const deleteProfile = useCallback(() => {
     if (!currentProfile) return;

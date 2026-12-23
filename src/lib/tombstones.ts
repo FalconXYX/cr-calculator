@@ -12,7 +12,7 @@
 
 import { readStored, writeStored } from '../hooks/usePersistentState.ts';
 
-const KEY = 'cr-calc-forgotten';
+export const TOMBSTONE_KEY = 'cr-calc-forgotten';
 
 /** How long a gravestone is honoured. */
 const KEEP_MS = 180 * 24 * 60 * 60 * 1000;
@@ -48,11 +48,11 @@ export function reviveTombstones(raw: unknown): Tombstones {
 }
 
 export function tombstones(): Tombstones {
-  return reviveTombstones(readStored<unknown>(KEY, null));
+  return reviveTombstones(readStored<unknown>(TOMBSTONE_KEY, null));
 }
 
 export function writeTombstones(next: Tombstones): void {
-  writeStored(KEY, sweep(next));
+  writeStored(TOMBSTONE_KEY, sweep(next));
 }
 
 /** Note that something has been deleted. */

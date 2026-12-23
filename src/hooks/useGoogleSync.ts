@@ -11,14 +11,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   configured, connect as openDrive, disconnect as closeDrive,
-  exchange, reconnect, signedIn,
+  exchange, NeedsClick, preload, signedIn, whoAmI,
 } from '../lib/googleDrive.ts';
 import type { Account } from '../lib/googleDrive.ts';
-import { applySnapshot, digest, localSnapshot, merge, SYNCED_KEYS } from '../lib/sync.ts';
+import { digest, landSnapshot, localSnapshot, merge, SYNCED_KEYS } from '../lib/sync.ts';
 import { readStored, watchStored, writeStored } from './usePersistentState.ts';
 
 /** Whether this browser has ever connected, so a reload can pick up quietly. */
 const OPT_KEY = 'cr-calc-google-sync';
+/** Who connected, so a reload can show the account before Google is asked anything. */
+const ACCOUNT_KEY = 'cr-calc-google-account';
+/** When this browser last finished a sync, so a reload can say so. */
+const LAST_KEY = 'cr-calc-google-last-sync';
+
+function storedAccount(): Account {
+  const kept = readStored<Partial<Account> | null>(ACCOUNT_KEY, null);
+  return {
+    email: typeof kept?.email === 'string' ? kept.email : '',
+    name: typeof kept?.name === 'string' ? kept.name : '',
+  };
+}
 
 export type SyncPhase =
   /** No client ID is configured, so there is nothing to show. */
@@ -53,9 +65,17 @@ const reason = (error: unknown): string => {
 
 export function useGoogleSync(): GoogleSync {
   const available = useMemo(configured, []);
-  const [phase, setPhase] = useState<SyncPhase>(available ? 'out' : 'off');
-  const [account, setAccount] = useState<Account | null>(null);
-  const [lastSync, setLastSync] = useState<number | null>(null);
+  /* A browser that connected before is shown connected from the first frame.
+     Its token did not survive the reload; the next press of Sync now gets a
+     fresh one, and until then edits wait. */
+  const [phase, setPhase] = useState<SyncPhase>(() =>
+    !available ? 'off' : readStored<boolean>(OPT_KEY, false) ? 'ready' : 'out');
+  const [account, setAccount] = useState<Account | null>(() =>
+    phase === 'ready' ? storedAccount() : null);
+  const [lastSync, setLastSync] = useState<number | null>(() => {
+    const at = phase === 'ready' ? readStored<unknown>(LAST_KEY, null) : null;
+    return typeof at === 'number' && Number.isFinite(at) ? at : null;
+  });
   const [error, setError] = useState<string | null>(null);
 
   /* What the remote is believed to hold. An edit is anything that does not
@@ -70,6 +90,9 @@ export function useGoogleSync(): GoogleSync {
   const ranAt = useRef(0);
   const timer = useRef<number | undefined>(undefined);
   const alive = useRef(true);
+  /* Bumped by signing out, so a sync still in flight finds out it no longer
+     speaks for anyone and leaves the signed-out state alone. */
+  const generation = useRef(0);
 
   useEffect(() => () => {
     alive.current = false;
@@ -83,24 +106,45 @@ export function useGoogleSync(): GoogleSync {
        flight is remembered, not dropped — it may be carrying the edit that
        arrived a moment after the upload started. */
     if (busy.current) { again.current = true; return; }
+    /* Without a token only a click can get one, so anything else leaves the
+       edit waiting for the next press of Sync now. */
+    if (!interactive && !signedIn()) return;
     busy.current = true;
+    const gen = generation.current;
+    const stale = () => gen !== generation.current;
     ranAt.current = Date.now();
     if (alive.current) { setPhase('working'); setError(null); }
 
     try {
       const merged = await exchange((theirs) => merge(localSnapshot(), theirs), interactive);
+      if (stale()) return;
       landing.current = true;
+      let behind: boolean;
       try {
-        applySnapshot(merged);
+        behind = landSnapshot(merged);
       } finally {
         landing.current = false;
       }
-      /* Read back rather than trusting what went down, so the digest is of
-         the shelves as they now actually are. */
-      sent.current = digest(localSnapshot());
-      if (alive.current) { setLastSync(Date.now()); setPhase('ready'); }
+      /* The remote holds what was uploaded. An edit kept from during the
+         upload is not on it yet, so it goes up in another exchange. */
+      sent.current = digest(merged);
+      if (behind) again.current = true;
+      const at = Date.now();
+      writeStored(LAST_KEY, at);
+      if (alive.current) { setLastSync(at); setPhase('ready'); }
+      /* Browsers connected before the account was kept have none on file. */
+      if (interactive && readStored<unknown>(ACCOUNT_KEY, null) === null) {
+        const who = await whoAmI();
+        if (stale()) return;
+        writeStored(ACCOUNT_KEY, who);
+        if (alive.current) setAccount(who);
+      }
     } catch (caught) {
-      if (alive.current) {
+      if (stale()) return;
+      /* The token ran out partway through. Same as above: it waits for a click. */
+      if (caught instanceof NeedsClick) {
+        if (alive.current) setPhase('ready');
+      } else if (alive.current) {
         setError(reason(caught));
         setPhase(signedIn() ? 'ready' : 'out');
       }
@@ -156,20 +200,10 @@ export function useGoogleSync(): GoogleSync {
 
   /* ---- Picking up where the last visit left off ---- */
 
+  /* Google's script is loaded now so that the click which renews the token
+     can open Google's window at once; a browser blocks one that comes late. */
   useEffect(() => {
-    if (!available) return;
-    if (!readStored<boolean>(OPT_KEY, false)) return;
-    let dropped = false;
-    void (async () => {
-      /* Quietly: no prompt, and no error if the grant has lapsed. The button
-         simply reads as signed out, which it is. */
-      const who = await reconnect();
-      if (dropped || !alive.current) return;
-      if (!who) { setPhase('out'); return; }
-      setAccount(who);
-      await runRef.current(false);
-    })();
-    return () => { dropped = true; };
+    if (available && readStored<boolean>(OPT_KEY, false)) preload();
   }, [available]);
 
   const connect = useCallback(() => {
@@ -195,13 +229,17 @@ export function useGoogleSync(): GoogleSync {
       busy.current = false;
       if (!alive.current) return;
       setAccount(who);
+      writeStored(ACCOUNT_KEY, who);
       writeStored(OPT_KEY, true);
       await runRef.current(true);
     })();
   }, []);
 
   const disconnect = useCallback(() => {
+    generation.current++;
     writeStored(OPT_KEY, false);
+    writeStored(ACCOUNT_KEY, null);
+    writeStored(LAST_KEY, null);
     sent.current = '';
     if (timer.current !== undefined) {
       window.clearTimeout(timer.current);

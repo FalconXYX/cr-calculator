@@ -7,6 +7,7 @@ import {
   isLimitedUse, parseDamage, parseMultiattack, parseSaveDC, parseToHit, readDamage,
 } from '../src/lib/damageText.ts';
 import * as P from '../src/lib/actionPresets.ts';
+import { diceAverage, parseStatBlock } from '../src/lib/parseStatBlock.ts';
 import { roll20Filename, toRoll20, toRoll20Json } from '../src/lib/roll20.ts';
 import {
   imageFilename, layoutStatBlock, smallCapRuns, wrapSpans,
@@ -603,6 +604,10 @@ is('a dash pair does not weld two routines into one',
   2);
 /* Filler is not a name: "only one of which can be a bite attack" used to
    become an attack called "of which can be a bite". */
+is('a routine counted in digits',
+  maShape('The beast makes 3 attacks: 2 with its claws and 1 with its bite.'), '2xclaws + 1xbite');
+is('- but a weapon\u2019s bonus is not a count',
+  maShape('The elkhorn makes two Dagger or +1 Longsword attacks.'), '2xDagger/+1 Longsword');
 is('grammar is not mistaken for the name of an attack',
   maShape('The amphisbaena makes two attacks, only one of which can be a constrict attack.'),
   '2xattack');
@@ -710,6 +715,13 @@ is('2024 wording is read', parseToHit('Melee Attack Roll: +10, reach 5 ft.'), 10
 is('ranged 2024 wording too', parseToHit('Ranged Attack Roll: +6, range 150/600 ft.'), 6);
 is('the higher of the two wordings wins',
   parseToHit('Melee Attack Roll: +10. Also +12 to hit.'), 12);
+is('the homebrew shorthand is read', parseToHit('MWA: +12, 10 ft. Hit: 15 (2d8 + 6) slashing damage.'), 12);
+is('- but not the range written where the bonus would be', parseToHit('RWA 150/600 ft., +5 to hit'), 5);
+is('a minus sign is a minus', parseToHit('Melee Weapon Attack: \u22121 to hit'), -1);
+is('a lower-case damage type with no dice is read', parseDamage('Hit: 20 cold damage.'), 20);
+is('a capital D in the dice is read', parseDamage('Hit: 15 (2D8 + 6) slashing damage.'), 15);
+is('an en dash in the dice is a minus', parseDamage('Hit: (4d6 \u2013 4) bludgeoning damage.'), 10);
+is('- and in hit dice too', diceAverage('18d10 \u2013 6'), 93);
 is('a 2024 save line still yields its DC',
   parseSaveDC('Constitution Saving Throw: DC 12, each creature in a 15-foot Cone.'), 12);
 is('2024 damage with no stated average is worked out',
@@ -1119,6 +1131,16 @@ is('an entry name is renamed too',
   renameThroughout(named, 'wolf', 'drake').next.entries.action[0]!.name, 'Drake Bite');
 is('but a longer word that merely contains it is not',
   renameThroughout(named, 'wolf', 'drake').next.entries.action[0]!.text.includes('wolfhound'), true);
+
+console.log('\n--- header labels ---');
+{
+  const block = parseStatBlock([
+    'Ogre Brute', 'Large Giant, Chaotic Evil', 'Armour Class 17', 'Hit Points 59 (7d10 + 21)', 'Speed 40 ft.',
+    'STR 19 DEX 8 CON 16 INT 5 WIS 7 CHA 7', 'Saves Str +7, Con +6', 'Challenge 3',
+  ].join('\n')).block;
+  is('"Armour Class" is read', block.acValue, 17);
+  is('"Saves" is read', block.saves.join(','), 'str,con');
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

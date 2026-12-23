@@ -20,9 +20,9 @@ import { open as openVault } from '../src/lib/vault.ts';
 import { templateBlock } from '../src/lib/catalog.ts';
 import { gutter, gutters } from '../src/lib/ocr.ts';
 import { vibeCheck } from '../src/lib/vibeCheck.ts';
-import { compute } from '../src/lib/engine.ts';
+import { compute, engineInput } from '../src/lib/engine.ts';
 import { CR_TABLE } from '../src/lib/crTable.ts';
-import type { CalcState, TierId } from '../src/lib/types.ts';
+import type { CalcState } from '../src/lib/types.ts';
 
 let pass = 0;
 let fail = 0;
@@ -128,6 +128,9 @@ is('nonsense gives nothing', diceAverage('no dice here'), null);
 const wrongHp = parseStatBlock(BREW.replace('114 (12d8 + 60)', '141 (12d8 + 60)'));
 is('hit points that disagree with their own dice are flagged',
   wrongHp.report.unsure.some((u) => u.includes('averages 114')), true);
+
+is('hit points with a thousands comma',
+  parseStatBlock(BREW.replace('114 (12d8 + 60)', '1,050 (100d10 + 500)')).block.hpValue, 1050);
 
 const wrongHit = parseStatBlock(BREW.replace('+7, reach 10 ft.', '+27, reach 10 ft.'));
 is('an attack bonus these scores cannot reach is flagged',
@@ -890,23 +893,15 @@ console.log(unsealed
   ? `(the vault is open, so all ${ALL.length} are under test)`
   : `(no BESTIARY_PASSWORD, so only the ${ALL.length} open ones are)`);
 
-const tierFor = (v: number): TierId => (v <= 4 ? '0-4' : v <= 10 ? '5-10' : v <= 16 ? '11-16' : '17+');
 const blank: CalcState = {
   tierId: '0-4', ac: 10, hp: 10, attackBonus: 0, saveDC: 10, extraDamage: 0,
   roundCount: 3, primary: [0, 0, 0, 0, 0, 0], secondary: [0, 0, 0, 0, 0, 0],
   traits: {}, traitValues: {},
 };
-const ratingOf = (sb: StatBlock, tier: TierId): number => {
-  const { next } = vibeCheck(sb, { ...blank, tierId: tier });
-  return compute({
-    tierId: next.tierId, ac: next.ac, hp: next.hp,
-    attackBonus: next.attackBonus, saveDC: next.saveDC,
-    damageMode: 'rounds', roundCount: next.roundCount,
-    rounds: Array.from({ length: next.roundCount }, (_, i) =>
-      (next.primary[i] ?? 0) + (next.secondary[i] ?? 0)),
-    extraDamage: next.extraDamage, traits: next.traits, traitValues: next.traitValues,
-  }).final.index;
-};
+/* engineInput carries resistances, immunities, save proficiencies and flying,
+   so a parse that loses one of them changes the rating and shows up here. */
+const ratingOf = (sb: StatBlock): number =>
+  compute(engineInput(vibeCheck(sb, blank).next)).final.index;
 
 for (const [label, render] of [['plain text', toPlainText], ['markdown', toMarkdown]] as const) {
   let same = 0;
@@ -914,8 +909,7 @@ for (const [label, render] of [['plain text', toPlainText], ['markdown', toMarkd
   for (const t of ALL) {
     const original = templateBlock(t);
     const { block } = parseStatBlock(render(original, S.derive(original, CR_TABLE[0]!)));
-    const tier = tierFor(t.crValue);
-    if (ratingOf(original, tier) === ratingOf(block, tier)) same++;
+    if (ratingOf(original) === ratingOf(block)) same++;
     if (block.acValue === original.acValue && block.hpValue === original.hpValue) acHp++;
   }
   const share = Math.round((same / ALL.length) * 100);
@@ -923,6 +917,29 @@ for (const [label, render] of [['plain text', toPlainText], ['markdown', toMarkd
   is(`${label}: the rating survives the trip for at least 19 in 20`, share >= 95, true);
   is(`${label}: - which share exactly`, share, share);
 }
+
+console.log('\n--- what the vibe check reads off a block ---');
+const githzerai = parseStatBlock(['Githzerai', 'Medium Humanoid, Lawful Neutral', 'Armor Class 14',
+  'Hit Points 38 (7d8 + 7)', 'Speed 30 ft.',
+  'STR 12 (+1) DEX 14 (+2) CON 12 (+1) INT 13 (+1) WIS 14 (+2) CHA 10 (+0)', 'Challenge 2',
+  'Psychic Defense. While the githzerai is wearing no armor and wielding no shield, its AC includes its Wisdom modifier.',
+  'Actions',
+  'Unarmed Strike. Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) bludgeoning damage.',
+].join('\n')).block;
+is('a printed AC that already holds Psychic Defense is not raised again',
+  compute(engineInput(vibeCheck(githzerai, blank).next)).effective.ac, 14);
+
+/* Older homebrew abbreviates the attack kind to MWA, and a Multiattack that
+   asks for melee attacks has to find it. */
+const brute = parseStatBlock(['Brute', 'Large Giant, Chaotic Evil', 'Armor Class 13',
+  'Hit Points 59 (7d10 + 21)', 'Speed 40 ft.',
+  'STR 18 (+4) DEX 8 (-1) CON 16 (+3) INT 5 (-3) WIS 7 (-2) CHA 7 (-2)', 'Challenge 2',
+  'Actions',
+  'Multiattack. The brute makes two melee attacks.',
+  'Slam. MWA: +6 to hit, reach 5 ft., one target. Hit: 11 (2d6 + 4) bludgeoning damage.',
+].join('\n')).block;
+is('a Multiattack of melee attacks finds one written as MWA',
+  vibeCheck(brute, blank).next.primary[0], 22);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

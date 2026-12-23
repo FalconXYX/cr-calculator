@@ -4,9 +4,9 @@ import type { PopoverContent } from "../components/Popover.tsx";
 export const HELP: Record<string, PopoverContent> = {
   vibe: {
     title: "Vibe Check CR",
-    desc: "Reads the monster built in the Monster Maker below and fills this calculator in from it. It reads the numbers it can in any traits that have been matching names, but is not able to read everything",
+    desc: "Reads the monster built in the Monster Maker below and fills this calculator in from it. It takes the Armor Class, hit points, attack bonus, save DC, damage per round, resistances and immunities from the block, and ticks every trait whose name matches one in the list.",
     effect:
-      "Overwrites what is currently in the calculator, then tells you what it took and what it could not work out.\u2019s.",
+      "Overwrites what is currently in the calculator, then tells you what it took and what it could not work out.",
   },
   tier: {
     title: "Target CR Range",

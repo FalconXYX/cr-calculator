@@ -26,7 +26,10 @@
       written: each version reads the one it knows and drops the other, and
       6.x's own migration skips a value it already has in the new place. */
 
-import { ABILITIES, PROFICIENCY_MULTIPLIER, SKILLS, kindOf } from './statblock.ts';
+import {
+  ABILITIES, CONDITIONS as CONDITION_NAMES, CREATURE_TYPES as TYPE_NAMES,
+  DAMAGE_TYPES as DAMAGE_NAMES, PROFICIENCY_MULTIPLIER, SKILLS, TOKEN_SQUARES, kindOf,
+} from './statblock.ts';
 import type { Ability, Derived, Entry, EntrySection, SizeId, StatBlock } from './statblock.ts';
 import { CR_TABLE } from './crTable.ts';
 
@@ -39,11 +42,6 @@ const SIZE_KEY: Record<SizeId, string> = {
   Tiny: 'tiny', Small: 'sm', Medium: 'med', Large: 'lg', Huge: 'huge', Gargantuan: 'grg',
 };
 
-/** Token footprint in grid squares, as dnd5e sizes a prototype token. */
-const TOKEN_SQUARES: Record<SizeId, number> = {
-  Tiny: 0.5, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4,
-};
-
 const SKILL_KEY: Record<string, string> = {
   acrobatics: 'acr', animalHandling: 'ani', arcana: 'arc', athletics: 'ath',
   deception: 'dec', history: 'his', insight: 'ins', intimidation: 'itm',
@@ -52,21 +50,11 @@ const SKILL_KEY: Record<string, string> = {
   stealth: 'ste', survival: 'sur',
 };
 
-const CREATURE_TYPES = new Set([
-  'aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey',
-  'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead',
-]);
-
-const DAMAGE_TYPES = [
-  'acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic',
-  'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder',
-];
-
-const CONDITIONS = new Set([
-  'blinded', 'charmed', 'deafened', 'exhaustion', 'frightened', 'grappled',
-  'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone',
-  'restrained', 'stunned', 'unconscious',
-]);
+/* dnd5e keys these by the lowercase word, so the app's own lists serve as-is. */
+const lower = (list: readonly string[]) => list.map((w) => w.toLowerCase());
+const CREATURE_TYPES = new Set(lower(TYPE_NAMES));
+const DAMAGE_TYPES = lower(DAMAGE_NAMES);
+const CONDITIONS = new Set(lower(CONDITION_NAMES));
 
 /** dnd5e's language keys. Anything not here is written in as custom text. */
 const LANGUAGE_KEY: Record<string, string> = {

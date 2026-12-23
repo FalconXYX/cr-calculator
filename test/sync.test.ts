@@ -18,7 +18,7 @@ const store = new Map<string, string>();
 };
 
 const {
-  applySnapshot, digest, emptySnapshot, localSnapshot, merge,
+  applySnapshot, digest, emptySnapshot, landSnapshot, localSnapshot, merge,
   dropProfile, putProfile, readProfiles, reviveSnapshot,
 } = await import('../src/lib/sync.ts');
 const { forgetMonster, saveMonster, savedMonsters } = await import('../src/lib/library.ts');
@@ -189,6 +189,41 @@ console.log('\n--- what arrives is what is then held ---');
      read back identical, or every arrival looks like a local edit and is sent
      straight back up. */
   is('and reading it back gives the same snapshot', digest(localSnapshot()) === digest(arriving), true);
+}
+
+console.log('\n--- an edit made during the upload is not lost ---');
+{
+  store.clear();
+  applySnapshot(reviveSnapshot(snap({ monsters: [monster('Winter Wolf', T, 75)] })));
+  /* The fold an exchange uploads, then two edits while the upload is out. */
+  const merged = merge(localSnapshot(), emptySnapshot());
+  saveMonster(monster('Empty Swarm', 0, 22).block);
+  forgetMonster('Winter Wolf');
+  const behind = landSnapshot(merged);
+  is('a monster saved during the upload survives it', savedMonsters().some((m) => m.name === 'Empty Swarm'), true);
+  is('one forgotten during it stays gone', savedMonsters().some((m) => m.name === 'Winter Wolf'), false);
+  is('and keeps its gravestone', (tombstones().monsters['winter wolf'] ?? 0) > 0, true);
+  is('and the remote is known to be behind', behind, true);
+  is('with nothing kept, it is not', landSnapshot(localSnapshot()), false);
+}
+
+console.log('\n--- without a click, Google is not asked ---');
+{
+  /* Google's window is blocked unless a click opens it, so a sync started by
+     a timer or a page load must wait rather than ask. Both doors are stubbed
+     to count, and the network is never reached. */
+  let asked = 0;
+  let fetched = 0;
+  (globalThis as { window?: unknown }).window = { google: { accounts: { oauth2: {
+    initTokenClient: () => ({ requestAccessToken: () => { asked++; } }),
+    revoke: () => {},
+  } } } };
+  globalThis.fetch = (async () => { fetched++; throw new Error('No network in tests.'); }) as typeof fetch;
+  const { NeedsClick, pull } = await import('../src/lib/googleDrive.ts');
+  const caught = await pull(false).then(() => null, (e: unknown) => e);
+  is('a sync with no token and no click waits for one', caught instanceof NeedsClick, true);
+  is('without opening Google\'s window', asked, 0);
+  is('or reaching Drive', fetched, 0);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

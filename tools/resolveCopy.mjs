@@ -7,7 +7,6 @@
    the interesting variants with it. */
 
 const key = (name, source) => `${String(name).toLowerCase()}\u0000${String(source).toLowerCase()}`;
-const escape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Fields that describe where an entry was printed, not what it is. */
 const PROVENANCE = [
@@ -21,13 +20,23 @@ const PROVENANCE = [
  *
  * This is what `replaceTxt` does, and it is the single commonest operation in
  * the data — a variant is most often the same creature called something else
- * all the way down. Case is carried over, so "Sword" stays capitalised.
+ * all the way down. `replace` is a pattern in 5etools, not plain text: the
+ * Hound of Ill Omen is a wolf with `\bwolf\b` read as "hound", and `$1` in the
+ * replacement carries a captured group over. It is matched as a whole word in
+ * any case, and case is carried over, so "Sword" stays capitalised. Text inside
+ * `{@…}` tags is left alone, as 5etools leaves it, so a `{@spell mage armor}`
+ * on a goblin stays the spell it names.
  */
 function replaceText(value, replace, withText) {
-  const pattern = new RegExp(`\\b${escape(replace)}\\b`, 'gi');
-  const swap = (s) => s.replace(pattern, (m) => (m[0] === m[0].toUpperCase()
-    ? withText.charAt(0).toUpperCase() + withText.slice(1)
-    : withText));
+  const pattern = new RegExp(`\\b(?:${replace})\\b`, 'gi');
+  const swapWords = (s) => s.replace(pattern, (m, ...groups) => {
+    const out = withText.replace(/\$(\d)/g, (_, n) => groups[n - 1] ?? '');
+    /* Judged by the first letter, so a capital carries over even when the
+       pattern captures a space ahead of the word. */
+    return /^[^a-z]*[A-Z]/.test(m) ? out.replace(/[a-z]/i, (c) => c.toUpperCase()) : out;
+  });
+  /* Splitting on a capturing group puts the tags at the odd indices. */
+  const swap = (s) => s.split(/(\{@[^}]*\})/).map((part, i) => (i % 2 ? part : swapWords(part))).join('');
   const walk = (v) => {
     if (typeof v === 'string') return swap(v);
     if (Array.isArray(v)) return v.map(walk);

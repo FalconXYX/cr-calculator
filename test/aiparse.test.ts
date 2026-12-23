@@ -191,6 +191,24 @@ console.log('\n--- filling the model’s gaps from the built-in reader ---');
   is('a list the model skipped is filled', both.block.vulnerabilities.join(','), 'Fire,Radiant');
 }
 {
+  /* Numbers the card never printed. The rules read 18 and 225 off it, and
+     those stand over the model's. */
+  const misread = reviveExtraction({ ...ANSWER, armorClass: '19 (frozen hide)', hitPoints: '163 (18d10+126)' })!;
+  const lay = layOut(misread, OCR);
+  const both = combine(parseStatBlock(lay.text), raw, lay);
+  is('an armour class and hit points the text never printed give way to the rules’',
+    `${both.block.acValue}/${both.block.hpValue}`, '18/225');
+  is('- and the report says so', both.report.unsure.filter((l) => /not in the text; kept/.test(l)).length, 2);
+}
+{
+  /* "1,050" is printed, and the model's 1050 is the same number. */
+  const big = 'Tarrasque\nGargantuan Monstrosity, Unaligned\nArmor Class 25\nHit Points 1,050 (60d20 + 420)\nSpeed 40 ft.\nSTR 30 DEX 11 CON 30 INT 3 WIS 11 CHA 11\nChallenge 30';
+  const answer = reviveExtraction({ name: 'Tarrasque', armorClass: '25', hitPoints: '1050 (60d20 + 420)', challenge: '30' })!;
+  const lay = layOut(answer, big);
+  is('a number printed with a thousands comma still counts as printed',
+    combine(parseStatBlock(lay.text), parseStatBlock(big), lay).block.hpValue, 1050);
+}
+{
   /* The model lists eight entries and the text only gives up two of them;
      the built-in reader found all eight, so its are kept. */
   const half = reviveExtraction({

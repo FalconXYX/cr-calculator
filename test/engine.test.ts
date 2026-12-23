@@ -4,6 +4,7 @@
 import * as E from '../src/lib/engine.ts';
 import { CR_TABLE, TIERS } from '../src/lib/crTable.ts';
 import { TRAITS, STAT_TRAITS, NO_EFFECT_TRAITS } from '../src/lib/traits.ts';
+import { DEFAULTS } from '../src/lib/calcState.ts';
 import type { EngineInput } from '../src/lib/engine.ts';
 
 let pass = 0;
@@ -123,8 +124,10 @@ is('3 -> +2 AC', run({ saveProficiencies: 3 }).effective.ac, 15);
 is('5 -> +4 AC', run({ saveProficiencies: 5 }).effective.ac, 17);
 
 console.log('\n--- bursts are averaged, never counted whole ---');
-is('10/round + 9 once over 3 rounds = 13',
-  run({ traits: { surpriseAttack: true }, traitValues: { surpriseAttack: 9 } }).effective.damage, 13);
+/* The app always sends rounds mode with one round filled in by default, and
+   that path used to divide the burst by one and count it every round. */
+is('10/round + 9 once, one round shown = 13',
+  E.compute(E.engineInput({ ...DEFAULTS, traits: { surpriseAttack: true }, traitValues: { surpriseAttack: 9 } })).effective.damage, 13);
 
 console.log('\n--- Damage Transfer ---');
 const dt = run({ hp: 60, traits: { damageTransfer: true } });

@@ -19,6 +19,8 @@ import { compute, engineInput } from '../src/lib/engine.ts';
 import { toRoll20 } from '../src/lib/roll20.ts';
 import { toFoundryJson } from '../src/lib/foundry.ts';
 import { CR_TABLE } from '../src/lib/crTable.ts';
+// @ts-expect-error tools/ is plain JavaScript with no type declarations.
+import { indexBy, resolveCopy } from '../tools/resolveCopy.mjs';
 import type { CalcState } from '../src/lib/types.ts';
 
 let pass = 0;
@@ -335,11 +337,12 @@ is('and carries its legendary actions',
 console.log('\n--- and Foundry takes them ---');
 /* Every creature in the book through the Foundry export: none throws, every
    entry lands under the heading it sits under in the block, and attacks and
-   saves come out as buttons that roll. What is left over is the handful whose
-   numbers are not numbers — a summon's "Bonus equals your spell attack
-   modifier", a DC that is "your spell save DC". */
+   saves come out as buttons that roll. Only attacks and saves that print a
+   number are counted, so a summon's "Bonus equals your spell attack modifier"
+   or an "Automatic hit" is left out: the open monsters alone hold five of
+   those, enough to sink the share when CI runs without the password. */
 {
-  const ATTACK_WORDS = /Attack Roll:|Attack: [+-]?\d+ to hit/;
+  const ATTACK_WORDS = /Attack Roll: [+-]?\d|Attack: [+-]?\d+ to hit/;
   const SAVE_WORDS = /(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw: DC \d|DC \d+ (?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i;
   let threw = 0, misfiled = 0, clashes = 0, attacks = 0, attacksRead = 0, saves = 0, savesRead = 0;
   for (const t of ALL) {
@@ -364,7 +367,7 @@ console.log('\n--- and Foundry takes them ---');
   is('every creature exports', threw, 0);
   is('every entry sits under its own heading', misfiled, 0);
   is('no two ids in a creature clash', clashes, 0);
-  /* 99.2 and 99.9 as this is written. */
+  /* Every one of both as this is written, with and without the password. */
   is('attacks come out rollable 99 times in 100', Math.floor((attacksRead / attacks) * 100) >= 99, true);
   is('- which is how many exactly', `${attacksRead} of ${attacks}`, `${attacksRead} of ${attacks}`);
   is('and so do saves', Math.floor((savesRead / saves) * 100) >= 99, true);
@@ -412,6 +415,19 @@ is('the bracket comes off',
 is('a plain name is left alone', plainName('Pack Tactics'), 'Pack Tactics');
 is('and a bracket in the middle stays',
   plainName('Adhesive (Object Form Only) rider'), 'Adhesive (Object Form Only) rider');
+
+console.log('\n--- a variant swaps words by pattern ---');
+{
+  /* Booyahg Booyahg Booyahg is a mage with `(^| )mage` read as `$1goblin`: the
+     pattern has to run as a pattern, and the spell it casts keeps its name. */
+  const mage = { name: 'Mage', source: 'MM', trait: [{ entries: ['The Mage casts {@spell mage armor}.'] }] };
+  const goblin = {
+    name: 'Booyahg', source: 'VGM',
+    _copy: { name: 'Mage', source: 'MM', _mod: { '*': { mode: 'replaceTxt', replace: '(^| )mage', with: '$1goblin' } } },
+  };
+  is('the word is swapped and the spell is not',
+    resolveCopy(goblin, indexBy([mage, goblin]), []).trait[0].entries[0], 'The Goblin casts {@spell mage armor}.');
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

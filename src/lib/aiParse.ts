@@ -19,7 +19,7 @@
    rules did find is taken from the rules. Neither reader is trusted to be
    right everywhere, and each is good where the other is weak. */
 
-import { normalize, parseStatBlock } from './parseStatBlock.ts';
+import { BODY_TAIL, normalize, parseStatBlock } from './parseStatBlock.ts';
 import type { ParseResult } from './parseStatBlock.ts';
 import { AI_SECTIONS } from './aiSchema.ts';
 import type { AiEntry, AiExtraction, AiSection } from './aiSchema.ts';
@@ -238,9 +238,6 @@ const HEADING: Record<AiSection, string> = {
   lair: 'LAIR ACTIONS',
 };
 
-/** A word of the body that a model has kept on the end of the name. */
-const BODY_WORD = /\s+(MWA|RWA|MSA|RSA|Trigger)$/i;
-
 /**
  * A line that is a heading and nothing else.
  *
@@ -277,6 +274,8 @@ export interface Layout {
   expected: number;
   /** Entries whose body could be found in the original text. */
   located: number;
+  /** What was pasted, normalized: where the model's numbers are checked. */
+  source: string;
 }
 
 /**
@@ -326,7 +325,7 @@ export function layOut(x: AiExtraction, original: string): Layout {
        and the word that says the attack is a melee one, so the body starts
        there instead. */
     let from = start.body;
-    const tail = BODY_WORD.exec(e.name)?.[1];
+    const tail = BODY_TAIL.exec(e.name)?.[0].trim();
     if (tail) {
       const word = source.toLowerCase().lastIndexOf(tail.toLowerCase(), start.body);
       if (word >= start.name) from = word;
@@ -383,14 +382,14 @@ export function layOut(x: AiExtraction, original: string): Layout {
     }
     for (const { e, body, bracket } of here) {
       /* A stop or a colon inside the name would end it early. */
-      const name = `${e.name.replace(BODY_WORD, '')} ${bracket}`
+      const name = `${e.name.replace(BODY_TAIL, '')} ${bracket}`
         .replace(/[.:]+/g, ' ').replace(/\s+/g, ' ').trim();
       lines.push(`${name.charAt(0).toUpperCase()}${name.slice(1)}. ${body}`, '');
       located += 1;
     }
   }
 
-  return { text: lines.join('\n').trim(), expected: x.entries.length, located };
+  return { text: lines.join('\n').trim(), expected: x.entries.length, located, source };
 }
 
 /* ---------------- Two readings into one ---------------- */
@@ -437,6 +436,18 @@ export function combine(ai: ParseResult, raw: ParseResult, layout: Layout): Pars
     } else if (gap !== 'Traits and actions') {
       report.missing.push(gap);
     }
+  }
+
+  /* A number the text never printed is one the model misread or made up.
+     Where the rules read one, theirs stands, and the doubt is reported. */
+  /* Thousands commas out, so "Hit Points 1,050" still holds 1050. */
+  const digits = layout.source.replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+  const printed = (n: number) => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(digits);
+  for (const [field, key] of [['Armor Class', 'acValue'], ['Hit Points', 'hpValue']] as const) {
+    if (raw.report.missing.includes(field) || block[key] === raw.block[key] || printed(block[key])) continue;
+    report.took = report.took.filter((line) => !line.startsWith(`${field} `));
+    report.unsure.push(`${field} ${block[key]} from the AI reader is not in the text; kept ${raw.block[key]} from the built-in reader`);
+    FILL[field]!(block, raw.block);
   }
 
   /* An empty list is how a block says "none", so it is only filled where the

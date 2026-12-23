@@ -24,17 +24,16 @@ import { LIBRARY_KEY, newestFirst, replaceLibrary, reviveSaved, savedMonsters, s
 import type { SavedMonster } from './library.ts';
 import {
   deletedAt, mergeTombstones, noTombstones, reviveTombstones,
-  sweep, tombstone, tombstones, unstone, writeTombstones,
+  sweep, TOMBSTONE_KEY, tombstone, tombstones, unstone, writeTombstones,
 } from './tombstones.ts';
 import type { Tombstones } from './tombstones.ts';
 import { readStored, writeStored } from '../hooks/usePersistentState.ts';
 
 export const PROFILE_KEY = 'cr-calc-profiles';
 const TIME_KEY = 'cr-calc-profile-times';
-const TOMB_KEY = 'cr-calc-forgotten';
 
 /** The keys a local write has to be on for sync to care about it. */
-export const SYNCED_KEYS: readonly string[] = [PROFILE_KEY, TIME_KEY, TOMB_KEY, LIBRARY_KEY];
+export const SYNCED_KEYS: readonly string[] = [PROFILE_KEY, TIME_KEY, TOMBSTONE_KEY, LIBRARY_KEY];
 
 export interface StampedProfile {
   state: CalcState;
@@ -219,3 +218,18 @@ function canon(value: unknown): unknown {
  * like an edit, and an edit schedules a send.
  */
 export const digest = (snap: Snapshot): string => JSON.stringify(canon(snap));
+
+/* ---------------- Landing what an exchange settled on ---------------- */
+
+/**
+ * Lay an exchange's result over the shelves without losing anything saved or
+ * deleted here while the upload was in flight.
+ *
+ * Returns true when such an edit was kept, which means the remote does not
+ * hold it yet and another exchange has to send it.
+ */
+export function landSnapshot(merged: Snapshot): boolean {
+  const kept = merge(localSnapshot(), merged);
+  applySnapshot(kept);
+  return digest(kept) !== digest(merged);
+}

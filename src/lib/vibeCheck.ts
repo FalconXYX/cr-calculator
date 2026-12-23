@@ -59,14 +59,12 @@ const scoresDamage = (t: Trait): boolean =>
   Boolean(t.dprAll || t.dprOnce || t.dprFromHp);
 
 /** Pull a trait's number out of the text it was written in, where that is possible. */
-function valueFor(trait: Trait, entry: Entry, sb: StatBlock): number | null {
+function valueFor(trait: Trait, entry: Entry): number | null {
   if (!trait.value) return null;
   if (trait.id === 'regeneration') {
     const m = /regains\s+(\d+)\s*hit point/i.exec(entry.text);
     return m ? parseInt(m[1]!, 10) : null;
   }
-  if (trait.id === 'fiendishBlessing') return abilityMod(sb.abilities.cha);
-  if (trait.id === 'psychicDefense') return abilityMod(sb.abilities.wis);
   if (scoresDamage(trait)) {
     const dmg = parseDamage(entry.text);
     return dmg > 0 ? dmg : null;
@@ -220,10 +218,13 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
   for (const { entry } of all) {
     const trait = TRAIT_BY_NAME.get(norm(entry.name));
     if (!trait) continue;
+    /* The printed AC already includes a bonus like Psychic Defense, so ticking
+       the trait as well would add it a second time. */
+    if (trait.acActual) continue;
     traits[trait.id] = true;
     matched.push(trait.name);
     if (scoresDamage(trait)) claimed.add(entry);
-    const v = valueFor(trait, entry, sb);
+    const v = valueFor(trait, entry);
     if (v !== null) traitValues[trait.id] = v;
   }
   if (matched.length) took.push(`${matched.length} trait${matched.length === 1 ? '' : 's'}: ${matched.map(b).join(', ')}`);
@@ -322,8 +323,8 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
      where the tag {@atk mw} leaves the abbreviation behind rather than the
      words. Four attacks in five across the catalogue are the second kind, so
      a test for the word alone finds almost none of them. */
-  const MELEE = /\bmelee\b|\b(?:mw|ms)\b/i;
-  const RANGED = /\branged\b|\b(?:rw|rs)\b/i;
+  const MELEE = /\bmelee\b|\b(?:mw|ms|mwa|msa)\b/i;
+  const RANGED = /\branged\b|\b(?:rw|rs|rwa|rsa)\b/i;
   const attacks = (kind: string): Entry[] => {
     const melee = /\bmelee\b/i.test(kind);
     const ranged = /\branged\b/i.test(kind);

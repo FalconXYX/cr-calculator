@@ -3,7 +3,7 @@
    Giffyglyph's Monster Maker: https://gist.github.com/ianjsikes/7578a03a6c06c2a2c5abe2805f4510d0 */
 
 import {
-  ABILITIES, ACTION_KIND_LABEL, SKILLS, actionsByKind, kindOf,
+  ABILITIES, ACTION_KIND_LABEL, SKILLS, TOKEN_SQUARES, actionsByKind, kindOf,
   languagesText, legendaryIntro, metaText, sensesText, speedText,
 } from './statblock.ts';
 import type { Ability, Derived, StatBlock } from './statblock.ts';
@@ -63,11 +63,6 @@ export interface Roll20Character {
   abilities: unknown[];
 }
 
-/** Roll20 measures tokens in squares, and size decides how many. */
-const TOKEN_SQUARES: Record<string, number> = {
-  tiny: 0.5, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4,
-};
-
 /** Roll20's attribute keys for the skills, which are snake_case throughout. */
 const ROLL20_SKILL: Record<string, string> = Object.fromEntries(
   SKILLS.map((s) => [s.id, s.name.toLowerCase().replace(/\s+/g, '_')]));
@@ -99,7 +94,7 @@ export function toRoll20(sb: StatBlock, d: Derived): Roll20Character {
      attribute name on it. */
   const rowId = () => uuid().replace(/_/g, 'Z');
 
-  const squares = TOKEN_SQUARES[sb.size.toLowerCase()] ?? 1;
+  const squares = TOKEN_SQUARES[sb.size] ?? 1;
   const oldId = uuid();
 
   const obj: Roll20Character = {
