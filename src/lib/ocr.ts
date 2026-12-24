@@ -15,7 +15,6 @@ export type OcrProgress = (fraction: number) => void;
 type Worker = {
   recognize: (image: Blob) => Promise<{ data: { text: string } }>;
   setParameters: (params: Record<string, string>) => Promise<unknown>;
-  terminate: () => Promise<unknown>;
 };
 
 let worker: Promise<Worker> | null = null;
@@ -418,13 +417,6 @@ export async function readImage(image: Blob, onProgress: OcrProgress): Promise<s
       pieces = 1;
     }
   }
-}
-
-/** Let it go, and the memory with it. */
-export async function stopReading(): Promise<void> {
-  const running = worker;
-  worker = null;
-  if (running) await (await running).terminate();
 }
 
 /** The first image on a clipboard or in a drop, if there is one. */

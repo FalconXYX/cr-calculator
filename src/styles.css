@@ -143,7 +143,6 @@ body {
 .tb-group { display: flex; align-items: center; gap: 4px; }
 .tb-group + .tb-group { padding-left: 6px; border-left: 1px solid var(--head-line); }
 #profileSelect { max-width: 130px; }
-#profileDelete { padding: 3px 7px; font-size: 13px; line-height: 1; }
 #profileDelete:disabled { opacity: .3; cursor: default; }
 #profileDelete:disabled:hover { background: transparent; }
 .titlebar-right select {
@@ -213,8 +212,6 @@ body {
 .cell.result b { color: var(--result); font-size: 18px; }
 
 .cell.muted-out { opacity: .42; }
-
-.lbl-cell { font-size: 13.5px; font-weight: 700; }
 
 input[type="number"], input[type="search"], select {
   flex: none;
@@ -457,7 +454,6 @@ button.grouptoggle:hover { color: var(--text); background: var(--line-soft); }
   font-weight: 700;
   white-space: nowrap;
 }
-.flag[hidden] { display: none; }
 
 .btn {
   padding: 4px 11px;
@@ -546,7 +542,6 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   font-size: 13.5px;
   line-height: 1.45;
 }
-.popover[hidden] { display: none; }
 .pop-title { font-size: 15.5px; font-weight: 700; font-style: italic; }
 .pop-example { font-size: 12px; color: var(--muted); margin-bottom: 5px; }
 .pop-desc { margin: 0; }
@@ -633,20 +628,6 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 /* The header doubles as the toggle, same as the reference panel, so the
    collapsed state is a single thin bar rather than a section of its own. */
 .mm-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
-
-.beta {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--highlight);
-  color: var(--highlight-fg);
-  font-family: var(--sans);
-  font-size: 9px;
-  font-style: normal;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .08em;
-  line-height: 1.3;
-}
 
 .mm-body[hidden] { display: none; }
 
@@ -1278,8 +1259,9 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 .icon-btn.gsync.open { border-color: var(--accent-solid); }
 
 /* A dot rather than a word: signed in, working, or something went wrong. The
-   signed-out state has no dot at all, which is the quiet default. */
-.icon-btn.gsync::after {
+   signed-out state has no dot at all, which is the quiet default. One class,
+   so the state rules below outrank it by coming later. */
+.gsync::after {
   content: "";
   position: absolute;
   right: -2px;

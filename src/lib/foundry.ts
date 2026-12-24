@@ -28,13 +28,13 @@
 
 import {
   ABILITIES, CONDITIONS as CONDITION_NAMES, CREATURE_TYPES as TYPE_NAMES,
-  DAMAGE_TYPES as DAMAGE_NAMES, PROFICIENCY_MULTIPLIER, SKILLS, TOKEN_SQUARES, kindOf,
+  DAMAGE_TYPES as DAMAGE_NAMES, PROFICIENCY_MULTIPLIER, SKILLS, TOKEN_SQUARES, kindOf, slug,
 } from './statblock.ts';
 import type { Ability, Derived, Entry, EntrySection, SizeId, StatBlock } from './statblock.ts';
 import { CR_TABLE } from './crTable.ts';
 
 /** The dnd5e release this shape was read from. */
-export const FOUNDRY_SYSTEM_VERSION = '6.1.2';
+const FOUNDRY_SYSTEM_VERSION = '6.1.2';
 
 /* ---------------- Vocabulary: our words to dnd5e's keys ---------------- */
 
@@ -99,9 +99,6 @@ function idMaker(random: () => number): () => string {
     return out;
   };
 }
-
-const slug = (s: string): string =>
-  s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -233,7 +230,7 @@ export function readAttack(text: string): AttackReading | null {
   };
 }
 
-export interface AreaReading { type: string; size: string; width: string }
+interface AreaReading { type: string; size: string; width: string }
 
 const AREA = /\b(\d+)-foot(?:-(?:radius|long))?(?:,?\s+(\d+)-foot-wide)?\s+(Emanation|Cone|Sphere|Line|Cube|Cylinder)\b/i;
 

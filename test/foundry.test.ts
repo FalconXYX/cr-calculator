@@ -5,20 +5,13 @@
    creature imported through "Import Data" has to look like to land on the
    sheet properly. */
 
+import { done, is } from './helpers.ts';
 import * as S from '../src/lib/statblock.ts';
 import { CR_TABLE } from '../src/lib/crTable.ts';
 import {
   crNumber, damageParts, descriptionHtml, foundryFilename, proficiencyForCr,
   readAttack, readName, readSave, toFoundry, toFoundryJson,
 } from '../src/lib/foundry.ts';
-
-let pass = 0;
-let fail = 0;
-function is(label: string, got: unknown, want: unknown): void {
-  const ok = String(got) === String(want);
-  ok ? pass++ : fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  ->  got ${got}${ok ? '' : `, want ${want}`}`);
-}
 
 type Json = Record<string, any>;
 const rowFor = (cr: string) => CR_TABLE.find((r) => r.cr === cr)!;
@@ -291,5 +284,4 @@ is('it is JSON', typeof JSON.parse(toFoundryJson(brew, bd)), 'object');
 is('named the way Foundry names exports', foundryFilename(brew), 'fvtt-Actor-brew-beast.json');
 is('an empty name still makes a file', foundryFilename({ ...brew, name: '' }), 'fvtt-Actor-monster.json');
 
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+done();

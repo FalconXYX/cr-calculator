@@ -4,7 +4,7 @@
 import { TIERS, tierForProficiency } from './crTable.ts';
 import { TRAITS } from './traits.ts';
 import { ENTRY_SECTIONS, abilityMod, kindOf } from './statblock.ts';
-import type { Entry, EntrySection, StatBlock } from './statblock.ts';
+import type { Entry, StatBlock } from './statblock.ts';
 import type { CalcState, Trait } from './types.ts';
 import {
   isLimitedUse, parseDamage, parseMultiattack, parseSaveDC, parseToHit, readDamage,
@@ -202,11 +202,8 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
   const judged: string[] = [];
   const skipped: string[] = [];
 
-  const all: { section: EntrySection; entry: Entry }[] = [];
-  for (const section of ENTRY_SECTIONS) {
-    for (const entry of sb.entries[section]) all.push({ section, entry });
-  }
-  const allText = all.map((x) => `${x.entry.name} ${x.entry.text}`).join('\n');
+  const all: Entry[] = ENTRY_SECTIONS.flatMap((section) => sb.entries[section]);
+  const allText = all.map((e) => `${e.name} ${e.text}`).join('\n');
 
   /* ---- Traits first: a matched trait claims its own damage ---- */
 
@@ -215,7 +212,7 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
   const claimed = new Set<Entry>();
   const matched: string[] = [];
 
-  for (const { entry } of all) {
+  for (const entry of all) {
     const trait = TRAIT_BY_NAME.get(norm(entry.name));
     if (!trait) continue;
     /* The printed AC already includes a bonus like Psychic Defense, so ticking
@@ -304,7 +301,7 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
      own. Keeping a single entry per name let the empty one win, and the whole
      routine then scored zero. */
   const byName = new Map<string, Entry[]>();
-  for (const { entry } of all) {
+  for (const entry of all) {
     const key = norm(entry.name);
     const held = byName.get(key);
     if (held) held.push(entry);

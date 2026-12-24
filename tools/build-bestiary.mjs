@@ -15,6 +15,11 @@ import { gzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detag } from '../src/lib/detag.ts';
+import {
+  ABILITIES, CREATURE_TYPES, HIT_DIE, SKILLS, abilityMod, defaultStatBlock, slug,
+} from '../src/lib/statblock.ts';
+import { CR_TABLE } from '../src/lib/crTable.ts';
+import { plainName } from '../src/lib/catalog.ts';
 import { indexBy, resolveCopy } from './resolveCopy.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,11 +31,11 @@ const CACHE = join(ROOT, 'tools', '.cache', 'bestiary');
    defence a short password can offer. */
 const ITERATIONS = 310000;
 
-/* ---------------- Vocabulary, matched to src/lib/statblock.ts ---------------- */
+/* ---------------- Vocabulary, from src/lib/statblock.ts ---------------- */
 
 /** Hit die back to size. The formula names the die the book actually used,
     which settles the creatures printed as "Small or Medium". */
-const SIZE_BY_DIE = { 4: 'Tiny', 6: 'Small', 8: 'Medium', 10: 'Large', 12: 'Huge', 20: 'Gargantuan' };
+const SIZE_BY_DIE = Object.fromEntries(Object.entries(HIT_DIE).map(([size, die]) => [die, size]));
 const SIZE_BY_CODE = { T: 'Tiny', S: 'Small', M: 'Medium', L: 'Large', H: 'Huge', G: 'Gargantuan' };
 
 const ALIGNMENT = {
@@ -40,46 +45,11 @@ const ALIGNMENT = {
   'L,E': 'Lawful Evil', 'N,E': 'Neutral Evil', 'C,E': 'Chaotic Evil',
 };
 
-const TYPES = [
-  'Aberration', 'Beast', 'Celestial', 'Construct', 'Dragon', 'Elemental', 'Fey',
-  'Fiend', 'Giant', 'Humanoid', 'Monstrosity', 'Ooze', 'Plant', 'Undead',
-];
-
-/** 5etools keys its skills in lower case with spaces; the app uses camelCase. */
-const SKILL_ID = {
-  acrobatics: 'acrobatics', 'animal handling': 'animalHandling', arcana: 'arcana',
-  athletics: 'athletics', deception: 'deception', history: 'history',
-  insight: 'insight', intimidation: 'intimidation', investigation: 'investigation',
-  medicine: 'medicine', nature: 'nature', perception: 'perception',
-  performance: 'performance', persuasion: 'persuasion', religion: 'religion',
-  'sleight of hand': 'sleightOfHand', stealth: 'stealth', survival: 'survival',
-};
-
-const SKILL_ABILITY = {
-  acrobatics: 'dex', animalHandling: 'wis', arcana: 'int', athletics: 'str',
-  deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha',
-  investigation: 'int', medicine: 'wis', nature: 'int', perception: 'wis',
-  performance: 'cha', persuasion: 'cha', religion: 'int', sleightOfHand: 'dex',
-  stealth: 'dex', survival: 'wis',
-};
-
-const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+/** 5etools keys its skills by their names in lower case; the app uses ids. */
+const SKILL_BY_NAME = Object.fromEntries(SKILLS.map((s) => [s.name.toLowerCase(), s]));
 
 /** Challenge rating to proficiency bonus, from the Monster Statistics table. */
-function profBonus(cr) {
-  const v = crValue(cr);
-  return Math.max(2, Math.min(9, 2 + Math.floor(Math.max(0, v - 1) / 4)));
-}
-
-function crValue(cr) {
-  if (cr === '1/8') return 0.125;
-  if (cr === '1/4') return 0.25;
-  if (cr === '1/2') return 0.5;
-  const n = Number(cr);
-  return Number.isFinite(n) ? n : 0;
-}
-
-const abilityMod = (score) => Math.floor((score - 10) / 2);
+const profBonus = (cr) => (CR_TABLE.find((r) => r.cr === cr) ?? CR_TABLE[0]).prof;
 
 /**
  * The first whole number in whatever it is handed.
@@ -162,7 +132,7 @@ function sizeOf(m) {
 function typeOf(m) {
   const raw = typeof m.type === 'string' ? m.type : m.type?.type;
   const name = titleCase(String(raw ?? 'Humanoid'));
-  return TYPES.includes(name) ? name : 'Humanoid';
+  return CREATURE_TYPES.includes(name) ? name : 'Humanoid';
 }
 
 function alignmentOf(m) {
@@ -227,10 +197,11 @@ function wordsOf(list) {
 function skillsOf(m, mods, pb, report) {
   const out = {};
   for (const [key, raw] of Object.entries(m.skill ?? {})) {
-    const id = SKILL_ID[key];
-    if (!id) continue;
+    const skill = SKILL_BY_NAME[key];
+    if (!skill) continue;
+    const { id } = skill;
     const printed = printedBonus(raw);
-    const mod = mods[SKILL_ABILITY[id]];
+    const mod = mods[skill.ability];
     const proficient = mod + pb;
     const expert = mod + pb * 2;
     if (printed === expert) out[id] = 'expertise';
@@ -317,7 +288,6 @@ function convert(m, report) {
     id: slug(`${m.name}-${m.source ?? ''}`),
     name: block.name,
     cr,
-    crValue: crValue(cr),
     /* Which book, and where in it. With three thousand creatures from a
        hundred sources, the book is what tells two Dragon Turtles apart. */
     source: String(m.source ?? ''),
@@ -326,8 +296,6 @@ function convert(m, report) {
     block,
   };
 }
-
-const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /* ---------------- Emitting ---------------- */
 
@@ -359,46 +327,8 @@ function prune(block, defaults) {
   return out;
 }
 
-/** What defaultStatBlock() in src/lib/statblock.ts builds. Kept in step by a
-    test, which fails if the two ever drift. */
-const DEFAULT_BLOCK = {
-  name: 'Monster', size: 'Medium', type: 'Humanoid', alignment: 'True Neutral',
-  acValue: 13, acNote: '', hpValue: 75, showHitDice: true, initiative: 'none',
-  proficiencyBonus: 2,
-  speeds: { walk: 30, burrow: 0, climb: 0, fly: 0, swim: 0, hover: false },
-  abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
-  saves: [], skills: {}, vulnerabilities: [], resistances: [],
-  damageImmunities: [], conditionImmunities: [],
-  senses: { darkvision: 0, blindsight: 0, tremorsense: 0, truesight: 0, blindBeyond: false },
-  languages: [], telepathy: 0,
-  entries: { trait: [], action: [], legendary: [], lair: [] },
-  legendaryCount: 3,
-};
-
-/**
- * The trait's wording with the creature's own name taken back out.
- *
- * Two creatures word the same trait identically apart from what they call
- * themselves: "The devil has Advantage on saving throws against spells" and
- * "The mind flayer has Advantage on saving throws against spells" are one
- * trait, not two, and a picker that shows both seventy-six times is no use.
- * Only lowercase occurrences go, so a Fire Elemental loses "the fire
- * elemental" and keeps "Fire damage".
- */
-function withoutSelf(text, monster) {
-  const lower = monster.toLowerCase();
-  /* Hyphenated names first: a yuan-ti calls itself "the yuan-ti", and taking
-     "yuan" out on its own would leave "the -ti" behind. */
-  const words = [...lower.split(/[^a-z-]+/), ...lower.split(/[^a-z]+/)]
-    .filter((w) => w.length > 2)
-    .sort((a, b) => b.length - a.length);
-  let out = text;
-  for (const word of words) out = out.replaceAll(new RegExp(`\\b${word}\\b`, 'g'), '');
-  return out.replace(/\s+/g, ' ').toLowerCase();
-}
-
-/** "Legendary Resistance (3/Day, or 4/Day in Lair)" is Legendary Resistance. */
-const plainName = (name) => name.replace(/\s*\([^)]*\)\s*$/, '').trim();
+/** The block every creature is pruned against, written out as PRUNED_AGAINST. */
+const DEFAULT_BLOCK = defaultStatBlock();
 
 /**
  * One row per trait, and one row only.
@@ -590,8 +520,6 @@ async function main() {
     `/** Creatures behind the password. Saying how many costs nothing; saying`,
     `    which would mean shipping them. */`,
     `export const SEALED_COUNT = ${sealed.length};\n`,
-    `/** Traits in the catalogue, so a heading can say so before they arrive. */`,
-    `export const TRAIT_COUNT = ${traits.length};\n`,
   ].join('\n'));
 
   const password = process.env['BESTIARY_PASSWORD'];

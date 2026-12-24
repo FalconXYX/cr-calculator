@@ -5,6 +5,7 @@
    value landed in a vocabulary the app knows, and that a creature revived out
    of the data prints the numbers the book prints. */
 
+import { done, is } from './helpers.ts';
 import * as S from '../src/lib/statblock.ts';
 import { MONSTER_BOOKS, fromMonsterBook, plainName, searchTemplates, searchTraits, templateBlock } from '../src/lib/catalog.ts';
 import type { MonsterTemplate } from '../src/lib/catalog.ts';
@@ -22,14 +23,6 @@ import { CR_TABLE } from '../src/lib/crTable.ts';
 // @ts-expect-error tools/ is plain JavaScript with no type declarations.
 import { indexBy, resolveCopy } from '../tools/resolveCopy.mjs';
 import type { CalcState } from '../src/lib/types.ts';
-
-let pass = 0;
-let fail = 0;
-function is(label: string, got: unknown, want: unknown): void {
-  const ok = String(got) === String(want);
-  ok ? pass++ : fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  ->  got ${got}${ok ? '' : `, want ${want}`}`);
-}
 
 /* The creatures outside the reference document ship encrypted, so the whole
    book is only under test when the password is in the environment. Without it
@@ -429,5 +422,4 @@ console.log('\n--- a variant swaps words by pattern ---');
     resolveCopy(goblin, indexBy([mage, goblin]), []).trait[0].entries[0], 'The Goblin casts {@spell mage armor}.');
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

@@ -169,10 +169,7 @@ export default function App() {
     setCurrentProfile('');
   }, [currentProfile]);
 
-  /* Reads the block below and overwrites the calculator with it. The report
-     of what it could and could not work out goes in the space under Offensive
-     CR — anywhere above the panes it would take its height out of the trait
-     list, since the calculator is pinned to exactly one screen. */
+  /* Reads the block below and overwrites the calculator with it. */
   /* Takes a block, so that something which has only just been read out of
      pasted text can be scored without waiting a render for state to catch up. */
   const runVibeCheck = useCallback((block?: StatBlock) => {

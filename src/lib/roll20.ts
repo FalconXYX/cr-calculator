@@ -41,7 +41,7 @@ function makeUuidGenerator(): () => string {
   };
 }
 
-export interface Roll20Attrib {
+interface Roll20Attrib {
   name: string;
   current: string | number;
   max: string | number;

@@ -28,14 +28,11 @@ import { readStored, writeStored } from '../hooks/usePersistentState.ts';
 
 /* ---------------- Where the Worker is ---------------- */
 
-const URL_KEY = 'cr-calc-reader-url';
-
 /**
  * The Worker's address, or '' when there is none and the AI reader is off.
  *
- * Baked in at build time, with a storage override so a freshly deployed
- * Worker can be tried before the site is rebuilt. Read inside a try because
- * outside a Vite build — the tests — there is no `import.meta.env` at all.
+ * Baked in at build time. Read inside a try because outside a Vite build —
+ * the tests — there is no `import.meta.env` at all.
  */
 export function readerUrl(): string {
   let baked: unknown;
@@ -44,12 +41,7 @@ export function readerUrl(): string {
   } catch {
     baked = undefined;
   }
-  if (typeof baked === 'string' && baked.trim()) return baked.trim();
-  try {
-    const stored = localStorage.getItem(URL_KEY);
-    if (stored && stored.trim()) return stored.trim();
-  } catch { /* storage blocked: no override */ }
-  return '';
+  return typeof baked === 'string' ? baked.trim() : '';
 }
 
 /* ---------------- Today's allowance ---------------- */

@@ -125,15 +125,13 @@ export function openedTemplates(): Promise<readonly MonsterTemplate[]> {
   return opening;
 }
 
-export async function unlock(pw: string, remember = true): Promise<number> {
+export async function unlock(pw: string): Promise<number> {
   const sealed = await loadSealed();
   const list = await open(pw, sealed);
   if (!list) throw new Error('That is not the password.');
   password = pw;
   opening = Promise.resolve(list);
-  if (remember) {
-    try { localStorage.setItem(STORAGE_KEY, pw); } catch { /* private window */ }
-  }
+  try { localStorage.setItem(STORAGE_KEY, pw); } catch { /* private window */ }
   announce();
   return list.length;
 }

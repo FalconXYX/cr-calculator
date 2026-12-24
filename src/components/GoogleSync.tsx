@@ -14,6 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { GoogleSync as Sync } from '../hooks/useGoogleSync.ts';
+import { placeNear } from './Popover.tsx';
 
 /** Google's mark, which their branding terms ask to be used unaltered. */
 function GoogleMark({ size = 14 }: { size?: number }) {
@@ -59,17 +60,7 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
     const place = () => {
       const anchor = button.current;
       const box = panel.current;
-      if (!anchor || !box) return;
-      const a = anchor.getBoundingClientRect();
-      const p = box.getBoundingClientRect();
-      const margin = 8;
-      const left = Math.max(margin, Math.min(a.right - p.width, window.innerWidth - p.width - margin));
-      let top = a.bottom + 5;
-      if (top + p.height > window.innerHeight - margin) {
-        top = Math.max(margin, a.top - p.height - 5);
-      }
-      box.style.left = `${Math.round(left)}px`;
-      box.style.top = `${Math.round(top)}px`;
+      if (anchor && box) placeNear(box, anchor.getBoundingClientRect(), 'end');
     };
     place();
     window.addEventListener('resize', place);

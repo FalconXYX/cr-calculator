@@ -8,28 +8,15 @@
    reader, and falling back whenever anything goes wrong. The Worker: who may
    call it, what it sends the model, and how a spent allowance comes back. */
 
+import { done, is, memoryStorage } from './helpers.ts';
 import { readFileSync } from 'node:fs';
 
-const store = new Map<string, string>();
-(globalThis as { localStorage?: unknown }).localStorage = {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => { store.set(k, v); },
-  removeItem: (k: string) => { store.delete(k); },
-  clear: () => { store.clear(); },
-};
+const store = memoryStorage();
 
 const { combine, layOut, needsHelp, readWithAi, reviveExtraction, spentToday } = await import('../src/lib/aiParse.ts');
 const { parseStatBlock } = await import('../src/lib/parseStatBlock.ts');
 const { classify, handle } = await import('../worker/src/index.ts');
 const { AI_MAX_INPUT, AI_PROMPT } = await import('../src/lib/aiSchema.ts');
-
-let pass = 0;
-let fail = 0;
-function is(label: string, got: unknown, want: unknown): void {
-  const ok = String(got) === String(want);
-  ok ? pass++ : fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  ->  got ${got}${ok ? '' : `, want ${want}`}`);
-}
 
 /* What tesseract actually returned for the Frostfallen card: borders read as
    "|" and "Eee", the defences on one line, entry names in bold with no stop. */
@@ -377,5 +364,4 @@ is('the quota error is told apart by its code', classify(new Error('AiError: 303
 is('- or by its words', classify('You have used up your daily free allocation'), 'quota');
 is('a capacity error is not mistaken for the quota', classify(new Error('3040: Capacity temporarily exceeded')), 'busy');
 
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exitCode = 1;
+done();

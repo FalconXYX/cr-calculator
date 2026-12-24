@@ -23,10 +23,7 @@ export function MonsterMaker({ open, onToggle, children }: Props) {
         aria-controls="monsterBody"
         onClick={onToggle}
       >
-        <span className="mm-title">
-          Monster Maker
-          <span className="beta">Beta</span>
-        </span>
+        <span className="mm-title">Monster Maker</span>
       </button>
       <div className="mm-body" id="monsterBody" hidden={!open}>
         {children}

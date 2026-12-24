@@ -31,8 +31,6 @@ export interface MonsterTemplate {
   id: string;
   name: string;
   cr: string;
-  /** The rating as a number, so a list can sort by it. */
-  crValue: number;
   /** Which book it was printed in, as 5etools abbreviates them. */
   source: string;
   /** Page in the book it was printed in, for looking it up. */

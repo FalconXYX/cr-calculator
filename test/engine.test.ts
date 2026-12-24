@@ -1,23 +1,16 @@
 /* Engine regression tests. Run with `npm test`.
    Every "BUG" block pins a defect the previous calculator shipped. */
 
+import { done, is } from './helpers.ts';
 import * as E from '../src/lib/engine.ts';
 import { CR_TABLE, TIERS } from '../src/lib/crTable.ts';
 import { TRAITS, STAT_TRAITS, NO_EFFECT_TRAITS } from '../src/lib/traits.ts';
 import { DEFAULTS } from '../src/lib/calcState.ts';
 import type { EngineInput } from '../src/lib/engine.ts';
 
-let pass = 0;
-let fail = 0;
-function is(label: string, got: unknown, want: unknown): void {
-  const ok = String(got) === String(want);
-  ok ? pass++ : fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  ->  got ${got}${ok ? '' : `, want ${want}`}`);
-}
-
 const base: EngineInput = {
   tierId: '0-4', ac: 13, hp: 75, attackBonus: 4, saveDC: 12,
-  damageMode: 'flat', damagePerRound: 10, saveProficiencies: 0,
+  rounds: [10, 10, 10], saveProficiencies: 0,
   traits: {}, traitValues: {},
 };
 const run = (o: Partial<EngineInput> = {}) => E.compute({ ...base, ...o });
@@ -48,14 +41,14 @@ is('offensive CR', run().offensive.row.cr, '1');
 is('XP', run().final.row.xpLabel, '200');
 
 console.log('\n--- BUG 1: roundCR printed "0" for averages in [0.1875, 0.25) ---');
-const b1 = run({ hp: 30, ac: 13, damagePerRound: 4, attackBonus: 3, saveDC: 13 });
+const b1 = run({ hp: 30, ac: 13, rounds: [4, 4, 4], attackBonus: 3, saveDC: 13 });
 is('def CR', b1.defensive.row.cr, '1/8');
 is('off CR', b1.offensive.row.cr, '1/4');
 is('average', b1.final.average, 0.1875);
 is('final CR (old code said "0")', b1.final.row.cr, '1/4');
 
 console.log('\n--- BUG 2: a CR adjustment adds to the rating, then snaps ---');
-const b2 = run({ hp: 30, ac: 17, damagePerRound: 3, attackBonus: 3, saveDC: 13 });
+const b2 = run({ hp: 30, ac: 17, rounds: [3, 3, 3], attackBonus: 3, saveDC: 13 });
 is('1/8 + 2 = CR 2 (the first fix stepped two rungs to 1/2)', b2.defensive.row.cr, '2');
 is('shift', b2.defensive.acShift, 2);
 /* The reported case: 33 HP is CR 1/8, effective AC 20 is 7 over 13, +3 CR.
@@ -72,7 +65,7 @@ is('1 - 1 = 0, not 1/2', run({ hp: 75, ac: 11 }).defensive.row.cr, '0');
 is('5 + 2 = 7, same as before above CR 1', run({ hp: 140, ac: 19 }).defensive.row.cr, '7');
 is('30 + 2 stays 30', run({ hp: 850, ac: 23 }).defensive.row.cr, '30');
 /* Offence follows the same rule. 3 damage is CR 1/8; +7 attack is 4 over +3. */
-const biter = run({ hp: 75, damagePerRound: 3, attackBonus: 7, saveDC: 10 });
+const biter = run({ hp: 75, rounds: [3, 3, 3], attackBonus: 7, saveDC: 10 });
 is('offence: 1/8 + 2 = 2 by attack', biter.offensive.byAttackRow.cr, '2');
 is('offence: a low DC on its own stops at 0', biter.offensive.bySaveRow.cr, '0');
 
@@ -87,12 +80,12 @@ is('AC 16 (3 over)  -> +1 rung', run({ ac: 16 }).defensive.acShift, 1);
 
 console.log('\n--- BUG 4: zero-damage rounds dropped from the divisor ---');
 is('30 on round 1 only, over 3 rounds',
-  run({ damageMode: 'rounds', roundCount: 3, rounds: [30, 0, 0] }).effective.damage, 10);
+  run({ roundCount: 3, rounds: [30, 0, 0] }).effective.damage, 10);
 
 console.log('\n--- CR 0 lists ceilings, not targets ---');
 is('low AC is not penalised',
-  run({ hp: 5, ac: 8, damagePerRound: 1, attackBonus: 0, saveDC: 5 }).defensive.row.cr, '0');
-is('above the cap still counts: 0 + 3', run({ hp: 5, ac: 20, damagePerRound: 1 }).defensive.row.cr, '3');
+  run({ hp: 5, ac: 8, rounds: [1, 1, 1], attackBonus: 0, saveDC: 5 }).defensive.row.cr, '0');
+is('above the cap still counts: 0 + 3', run({ hp: 5, ac: 20, rounds: [1, 1, 1] }).defensive.row.cr, '3');
 
 console.log('\n--- Legendary Resistance no longer affects CR ---');
 is('not a scoring trait', TRAITS.some((t) => t.id === 'legendaryResistance'), false);
@@ -138,7 +131,7 @@ console.log('\n--- every rung reproduces itself from its own baseline ---');
 let ladderOK = true;
 for (const r of CR_TABLE) {
   const res = E.compute({ ...base, tierId: '17+', hp: r.hpMin, ac: r.ac,
-    damagePerRound: r.dmgMin, attackBonus: r.atk, saveDC: r.dc });
+    rounds: [r.dmgMin, r.dmgMin, r.dmgMin], attackBonus: r.atk, saveDC: r.dc });
   if (res.final.row.cr !== r.cr) { ladderOK = false; console.log(`   mismatch at CR ${r.cr}: got ${res.final.row.cr}`); }
 }
 is('all 34 rungs self-consistent', ladderOK, true);
@@ -156,5 +149,4 @@ is('every trait documents its CR effect', TRAITS.every((t) => t.effect.length > 
 is('every no-effect trait has a description', NO_EFFECT_TRAITS.every((t) => t.desc.length > 20), true);
 console.log(`     ${STAT_TRAITS.length} stat rows + ${TRAITS.length} scoring + ${NO_EFFECT_TRAITS.length} no-effect = ${STAT_TRAITS.length + TRAITS.length + NO_EFFECT_TRAITS.length + 1} documented`);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

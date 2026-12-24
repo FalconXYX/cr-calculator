@@ -60,22 +60,13 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const FILENAME = 'cr-calc-sync.json';
 const GSI = 'https://accounts.google.com/gsi/client';
 
-const ID_KEY = 'cr-calc-google-client-id';
-
 /**
  * The OAuth client ID, which is public by design — it identifies the app, it
- * does not authorise anything. Baked in at build time from the environment,
- * with a storage override so the whole flow can be tried against a new client
- * ID without a rebuild.
+ * does not authorise anything. Baked in at build time from the environment.
  */
-export function clientId(): string {
+function clientId(): string {
   const baked = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-  if (typeof baked === 'string' && baked.trim()) return baked.trim();
-  try {
-    const stored = localStorage.getItem(ID_KEY);
-    if (stored && stored.trim()) return stored.trim();
-  } catch { /* storage blocked; there is simply no override */ }
-  return '';
+  return typeof baked === 'string' ? baked.trim() : '';
 }
 
 /** False when nobody has configured a client ID, which hides the button. */
@@ -294,7 +285,7 @@ export async function pull(interactive = false): Promise<Snapshot> {
   return reviveSnapshot(raw);
 }
 
-export async function push(snap: Snapshot): Promise<void> {
+async function push(snap: Snapshot): Promise<void> {
   const body = JSON.stringify(snap);
   const id = await find(false);
 

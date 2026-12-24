@@ -11,14 +11,14 @@
 
 import {
   ABILITIES, ABILITY_LABEL, ACTION_KIND_HEADING, ENTRY_HEADING, ENTRY_SECTIONS,
-  abilityMod, actionsByKind, legendaryIntro, metaText, sign,
+  abilityMod, actionsByKind, legendaryIntro, metaText, sign, slug,
 } from './statblock.ts';
 import type { Derived, Entry, StatBlock } from './statblock.ts';
 import { statLines } from './statblockText.ts';
 
 /* ---------------- Type ---------------- */
 
-export type Family = 'serif' | 'sans';
+type Family = 'serif' | 'sans';
 
 export interface FontSpec {
   size: number;
@@ -61,7 +61,7 @@ export type Measure = (text: string, font: FontSpec) => number;
  * the size. Both the measurer and the renderer walk the same split, so what
  * is measured is what is drawn.
  */
-export const SMALL_CAP_RATIO = 0.8;
+const SMALL_CAP_RATIO = 0.8;
 
 export function smallCapRuns(text: string, font: FontSpec): Span[] {
   if (!font.smallCaps) return [{ text, font }];
@@ -84,21 +84,21 @@ const spanWidth = (span: Span, measure: Measure): number =>
 
 /* ---------------- Blocks ---------------- */
 
-export type Block =
+type Block =
   | { kind: 'spans'; spans: Span[]; leading: number; gapAbove: number }
   | { kind: 'rule'; gapAbove: number; fade: boolean }
   | { kind: 'abilities'; gapAbove: number }
   | { kind: 'underline'; gapAbove: number };
 
 /** A block once its text has been broken into lines that fit. */
-export interface PlacedBlock {
+interface PlacedBlock {
   block: Block;
   /** Each line is the spans that sit on it, in order. */
   lines: Span[][];
   height: number;
 }
 
-export interface Column {
+interface Column {
   x: number;
   blocks: { placed: PlacedBlock; y: number }[];
 }
@@ -335,4 +335,4 @@ export function abilityCells(sb: StatBlock): { label: string; value: string }[] 
 
 /** "adult-red-dragon-2col.png" */
 export const imageFilename = (sb: StatBlock, columns: 1 | 2): string =>
-  `${(sb.name || 'monster').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'monster'}-${columns}col.png`;
+  `${slug(sb.name || 'monster') || 'monster'}-${columns}col.png`;

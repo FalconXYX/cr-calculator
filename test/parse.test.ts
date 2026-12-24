@@ -6,6 +6,7 @@
    back in — which is worth more than any fixture, because it is three
    thousand blocks the parser has never been tuned against. */
 
+import { done, is } from './helpers.ts';
 import { readFileSync } from 'node:fs';
 import * as S from '../src/lib/statblock.ts';
 import { ABILITIES } from '../src/lib/statblock.ts';
@@ -23,14 +24,6 @@ import { vibeCheck } from '../src/lib/vibeCheck.ts';
 import { compute, engineInput } from '../src/lib/engine.ts';
 import { CR_TABLE } from '../src/lib/crTable.ts';
 import type { CalcState } from '../src/lib/types.ts';
-
-let pass = 0;
-let fail = 0;
-function is(label: string, got: unknown, want: unknown): void {
-  const ok = String(got) === String(want);
-  ok ? pass++ : fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  ->  got ${got}${ok ? '' : `, want ${want}`}`);
-}
 
 /* A homebrew block as Homebrewery writes one: blockquote gutter, markdown
    bold, a table for the ability scores, and headings hard against the text. */
@@ -941,5 +934,4 @@ const brute = parseStatBlock(['Brute', 'Large Giant, Chaotic Evil', 'Armor Class
 is('a Multiattack of melee attacks finds one written as MWA',
   vibeCheck(brute, blank).next.primary[0], 22);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

@@ -68,7 +68,7 @@ Optional. Saved calculations and monsters sync to a hidden app folder (`appDataF
 
 ## AI Reader
 
-Optional. Homebrew stat blocks come in every layout, so when the built-in reader struggles with one (missing fields, entries run together) it is also sent to Llama 3.3 70B on Cloudflare Workers AI through the Worker in `worker/`. The model copies out the header values and marks where each entry starts and ends, and the entry text is cut from the original, so dice and numbers stay exactly as printed. It runs on Cloudflare's free plan, and the built-in reader takes over when the day's allowance runs out or the Worker is down.
+Optional. Homebrew stat blocks come in every layout, so when the built-in reader struggles with one (missing fields, entries run together) it is also sent to Llama 3.3 70B on Cloudflare Workers AI through the Worker in `worker/`. The model copies out the header values and the first words of each entry, and each entry's text is cut from the original up to the next entry or heading, so dice and numbers stay exactly as printed. It runs on Cloudflare's free plan, and the built-in reader takes over when the day's allowance runs out or the Worker is down.
 
 **Setup:** `cd worker && npx wrangler deploy`, then set the URL it prints as `VITE_READER_URL`.
 

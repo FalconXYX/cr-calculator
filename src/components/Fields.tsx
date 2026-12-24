@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { sign } from '../lib/statblock.ts';
 
 export function Row({ children }: { children: ReactNode }) {
   return <div className="row">{children}</div>;
 }
 
-/** CR adjustments always carry a sign, "+0 CR" included. */
-export const signedAlways = (n: number): string => (n < 0 ? String(n) : `+${n}`);
 export const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
@@ -85,7 +84,8 @@ export function OutCell({ label, value, adjust, wide, result, dimmed }: OutCellP
       <span>{label}</span>
       <b>
         {value}
-        {adjust !== undefined && <> <small>({signedAlways(adjust)} CR)</small></>}
+        {/* CR adjustments always carry a sign, "+0 CR" included. */}
+        {adjust !== undefined && <> <small>({sign(adjust)} CR)</small></>}
       </b>
     </div>
   );

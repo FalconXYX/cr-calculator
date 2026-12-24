@@ -22,59 +22,59 @@ import type { Trait, PlainTrait } from './types.ts';
 export const TRAITS: Trait[] = [
   /* ---- Effective AC ---- */
   {
-    id:'avoidance', name:'Avoidance', example:'Demilich', group:'ac', ac:1,
+    id:'avoidance', name:'Avoidance', example:'Demilich', ac:1,
     desc:'If the creature is subjected to an effect that allows it to make a saving throw to take only half damage, it instead takes no damage on a success, and only half damage on a failure.',
     effect:'+1 effective AC.',
   },
   {
-    id:'constrict', name:'Constrict', example:'Constrictor snake', group:'ac', ac:1,
+    id:'constrict', name:'Constrict', example:'Constrictor snake', ac:1,
     desc:'A melee attack that grapples the target on a hit. Until the grapple ends the target is restrained, and the creature cannot constrict another target.',
     effect:'+1 effective AC.',
   },
   {
-    id:'magicResistance', name:'Magic Resistance', example:'Balor', group:'ac', ac:2,
+    id:'magicResistance', name:'Magic Resistance', example:'Balor', ac:2,
     desc:'The creature has advantage on saving throws against spells and other magical effects.',
     effect:'+2 effective AC.',
   },
   {
-    id:'parry', name:'Parry', example:'Hobgoblin warlord', group:'ac', ac:1,
+    id:'parry', name:'Parry', example:'Hobgoblin warlord', ac:1,
     desc:'Reaction. The creature adds a bonus to its AC against one melee attack that would hit it. It must see the attacker and be wielding a melee weapon.',
     effect:'+1 effective AC.',
   },
   {
-    id:'shadowStealth', name:'Shadow Stealth', example:'Shadow demon', group:'ac', ac:4,
+    id:'shadowStealth', name:'Shadow Stealth', example:'Shadow demon', ac:4,
     desc:'While in dim light or darkness, the creature can take the Hide action as a bonus action.',
     effect:'+4 effective AC. Assumes the creature manages to hide every round.',
   },
   {
-    id:'stench', name:'Stench', example:'Troglodyte', group:'ac', ac:1,
+    id:'stench', name:'Stench', example:'Troglodyte', ac:1,
     desc:'Any creature that starts its turn within 5 feet must succeed on a Constitution save or be poisoned until the start of its next turn. On a success it is immune to that stench for 1 hour.',
     effect:'+1 effective AC.',
   },
   {
-    id:'superiorInvisibility', name:'Superior Invisibility', example:'Faerie dragon', group:'ac', ac:2,
+    id:'superiorInvisibility', name:'Superior Invisibility', example:'Faerie dragon', ac:2,
     desc:'As a bonus action the creature magically turns invisible until its concentration ends, along with anything it is wearing or carrying.',
     effect:'+2 effective AC.',
   },
   {
-    id:'web', name:'Web', example:'Giant spider', group:'ac', ac:1,
+    id:'web', name:'Web', example:'Giant spider', ac:1,
     desc:'A ranged attack that restrains the target in webbing. The target can escape with a Strength check; the webbing can also be attacked and destroyed.',
     effect:'+1 effective AC.',
   },
   {
-    id:'nimbleEscape', name:'Nimble Escape', example:'Goblin', group:'ac', ac:4, atk:4,
+    id:'nimbleEscape', name:'Nimble Escape', example:'Goblin', ac:4, atk:4,
     desc:'The creature can take the Disengage or Hide action as a bonus action on each of its turns.',
     effect:'+4 effective AC and +4 effective attack bonus. Assumes it hides every round.',
   },
   {
-    id:'fiendishBlessing', name:'Fiendish Blessing', example:'Cambion', group:'ac',
+    id:'fiendishBlessing', name:'Fiendish Blessing', example:'Cambion',
     value:{ label:'CHA mod', def:3, min:-5, max:10 },
     acActual:(v) => v,
     desc:'The creature adds its Charisma modifier to its Armor Class.',
     effect:'Applies to ACTUAL AC, not just effective AC — write the boosted number into the stat block.',
   },
   {
-    id:'psychicDefense', name:'Psychic Defense', example:'Githzerai monk', group:'ac',
+    id:'psychicDefense', name:'Psychic Defense', example:'Githzerai monk',
     value:{ label:'WIS mod', def:3, min:-5, max:10 },
     acActual:(v) => v,
     desc:'While wearing no armor and wielding no shield, the creature adds its Wisdom modifier to its Armor Class.',
@@ -83,61 +83,61 @@ export const TRAITS: Trait[] = [
 
   /* ---- Effective attack bonus ---- */
   {
-    id:'ambusher', name:'Ambusher', example:'Doppelganger', group:'atk', atk:1,
+    id:'ambusher', name:'Ambusher', example:'Doppelganger', atk:1,
     desc:'In the first round of combat, the creature has advantage on attack rolls against any creature it surprised.',
     effect:'+1 effective attack bonus.',
   },
   {
-    id:'bloodFrenzy', name:'Blood Frenzy', example:'Sahuagin', group:'atk', atk:4,
+    id:'bloodFrenzy', name:'Blood Frenzy', example:'Sahuagin', atk:4,
     desc:'The creature has advantage on melee attack rolls against any creature that does not have all of its hit points.',
     effect:'+4 effective attack bonus.',
   },
   {
-    id:'packTactics', name:'Pack Tactics', example:'Kobold', group:'atk', atk:1,
+    id:'packTactics', name:'Pack Tactics', example:'Kobold', atk:1,
     desc:'The creature has advantage on an attack roll against a creature if at least one of its allies is within 5 feet of that creature and the ally is not incapacitated.',
     effect:'+1 effective attack bonus.',
   },
 
   /* ---- Effective HP ---- */
   {
-    id:'regeneration', name:'Regeneration', example:'Troll', group:'hp',
+    id:'regeneration', name:'Regeneration', example:'Troll',
     value:{ label:'HP/round', def:10, min:1, max:100 },
     hpFlat:(v) => v * 3,
     desc:'The creature regains hit points at the start of each of its turns. Usually a specific damage type (acid or fire for a troll) shuts the trait off until the end of its next turn.',
     effect:'+3x the hit points regained each round, as effective HP.',
   },
   {
-    id:'relentless', name:'Relentless', example:'Wereboar', group:'hp',
+    id:'relentless', name:'Relentless', example:'Wereboar',
     hpFlat:(_v, tier) => tier.fortHP,
     desc:'If the creature takes damage that would reduce it to 0 hit points, it drops to 1 hit point instead. Recharges after a short or long rest.',
     effect:'+7 / 14 / 21 / 28 effective HP, scaling with the target CR tier.',
   },
   {
-    id:'undeadFortitude', name:'Undead Fortitude', example:'Zombie', group:'hp',
+    id:'undeadFortitude', name:'Undead Fortitude', example:'Zombie',
     hpFlat:(_v, tier) => tier.fortHP,
     desc:'When damage would reduce the creature to 0 hit points, it makes a Constitution save of DC 5 + the damage taken. On a success it drops to 1 hit point instead. Radiant damage and critical hits bypass this.',
     effect:'+7 / 14 / 21 / 28 effective HP, scaling with the target CR tier.',
   },
   {
-    id:'frightfulPresence', name:'Frightful Presence', example:'Ancient black dragon', group:'hp',
+    id:'frightfulPresence', name:'Frightful Presence', example:'Ancient black dragon',
     lowLevel:true, exclusive:'fear', hpMultAdd:() => 0.25,
     desc:'Each creature of the monster\'s choice within range and aware of it must succeed on a Wisdom save or be frightened for 1 minute, repeating the save at the end of each of its turns.',
     effect:'+25% effective HP, but only when the target CR is 10 or lower — higher-level parties shrug off fear.',
   },
   {
-    id:'horrifyingVisage', name:'Horrifying Visage', example:'Banshee', group:'hp',
+    id:'horrifyingVisage', name:'Horrifying Visage', example:'Banshee',
     lowLevel:true, exclusive:'fear', hpMultAdd:() => 0.25,
     desc:'Each non-undead creature that can see the monster must succeed on a Wisdom save or be frightened. A creature that fails badly may also age. A successful save grants immunity for 24 hours.',
     effect:'Same as Frightful Presence: +25% effective HP when the target CR is 10 or lower. The two do not stack.',
   },
   {
-    id:'possession', name:'Possession', example:'Ghost', group:'hp',
+    id:'possession', name:'Possession', example:'Ghost',
     hpMultAdd:() => 1,
     desc:'The creature attempts to possess a humanoid it can see. On a failed Charisma save the target is possessed; the monster disappears into the body and controls it, and cannot be targeted by most effects while inside.',
     effect:'Doubles effective HP.',
   },
   {
-    id:'damageTransfer', name:'Damage Transfer', example:'Cloaker', group:'hp',
+    id:'damageTransfer', name:'Damage Transfer', example:'Cloaker',
     hpMultAdd:() => 1, dprFromHp:1/3,
     desc:'While attached to a creature, the monster takes only half the damage dealt to it, and the creature it is attached to takes the other half.',
     effect:'Doubles effective HP, and adds one third of actual HP to effective damage per round.',
@@ -145,41 +145,41 @@ export const TRAITS: Trait[] = [
 
   /* ---- Effective damage, every round ---- */
   {
-    id:'aggressive', name:'Aggressive', example:'Orc', group:'dmg', dprAll:() => 2,
+    id:'aggressive', name:'Aggressive', example:'Orc', dprAll:() => 2,
     desc:'As a bonus action, the creature can move up to its speed toward a hostile creature it can see.',
     effect:'+2 effective damage per round.',
   },
   {
-    id:'rampage', name:'Rampage', example:'Gnoll', group:'dmg', dprAll:() => 2,
+    id:'rampage', name:'Rampage', example:'Gnoll', dprAll:() => 2,
     desc:'When the creature reduces a target to 0 hit points with a melee attack on its turn, it can use a bonus action to move up to half its speed and make a bite attack.',
     effect:'+2 effective damage per round.',
   },
   {
-    id:'angelicWeapons', name:'Angelic Weapons', example:'Deva', group:'dmg',
+    id:'angelicWeapons', name:'Angelic Weapons', example:'Deva',
     value:{ label:'extra dmg', def:18, min:0, max:200 }, dprAll:(v) => v,
     desc:'The creature\'s weapon attacks are magical, and deal significant extra radiant damage on a hit.',
     effect:'+the extra damage noted in the trait, to effective damage per round.',
   },
   {
-    id:'brute', name:'Brute', example:'Bugbear', group:'dmg',
+    id:'brute', name:'Brute', example:'Bugbear',
     value:{ label:'extra dmg', def:5, min:0, max:200 }, dprAll:(v) => v,
     desc:'A melee weapon deals one extra die of its damage when the creature hits with it.',
     effect:'+the extra damage noted in the trait, to effective damage per round.',
   },
   {
-    id:'elementalBody', name:'Elemental Body', example:'Azer', group:'dmg',
+    id:'elementalBody', name:'Elemental Body', example:'Azer',
     value:{ label:'extra dmg', def:5, min:0, max:200 }, dprAll:(v) => v,
     desc:'The creature is wreathed in elemental energy. Anything that touches it or hits it with a melee attack takes damage, and its own weapon attacks deal extra elemental damage.',
     effect:'+the extra damage noted in the trait, to effective damage per round.',
   },
   {
-    id:'enlarge', name:'Enlarge', example:'Duergar', group:'dmg',
+    id:'enlarge', name:'Enlarge', example:'Duergar',
     value:{ label:'extra dmg', def:4, min:0, max:200 }, dprAll:(v) => v,
     desc:'The creature magically doubles in size for a short time. While enlarged it is one size larger, doubles its damage dice on Strength-based weapon attacks, and has advantage on Strength checks and saves.',
     effect:'+the extra damage noted in the trait, to effective damage per round.',
   },
   {
-    id:'martialAdvantage', name:'Martial Advantage', example:'Hobgoblin', group:'dmg',
+    id:'martialAdvantage', name:'Martial Advantage', example:'Hobgoblin',
     value:{ label:'extra dmg', def:7, min:0, max:200 }, dprAll:(v) => v,
     desc:'Once per turn, the creature deals extra damage to a target it hits with a weapon attack if that target is within 5 feet of an ally of the creature that is not incapacitated.',
     effect:'+the extra damage of one attack per round, to effective damage per round.',
@@ -187,49 +187,49 @@ export const TRAITS: Trait[] = [
 
   /* ---- Effective damage, one round (averaged across the fight) ---- */
   {
-    id:'breathWeapon', name:'Breath Weapon', example:'Ancient black dragon', group:'burst',
+    id:'breathWeapon', name:'Breath Weapon', example:'Ancient black dragon',
     value:{ label:'dmg/target', def:63, min:0, max:400 }, dprOnce:(v) => v * 2,
     desc:'The creature exhales destructive energy in a cone or line. Creatures in the area make a saving throw, taking full damage on a failure and half on a success. Usually recharges on a 5-6.',
     effect:'Counted as hitting two targets who both fail their saves, in a single round.',
   },
   {
-    id:'charge', name:'Charge', example:'Centaur', group:'burst',
+    id:'charge', name:'Charge', example:'Centaur',
     value:{ label:'extra dmg', def:10, min:0, max:200 }, dprOnce:(v) => v,
     desc:'If the creature moves at least a set distance straight toward a target and then hits it with a melee attack on the same turn, the target takes extra damage and may be knocked prone.',
     effect:'+the extra damage noted in the trait, on one attack in one round.',
   },
   {
-    id:'dive', name:'Dive', example:'Aarakocra', group:'burst',
+    id:'dive', name:'Dive', example:'Aarakocra',
     value:{ label:'extra dmg', def:3, min:0, max:200 }, dprOnce:(v) => v,
     desc:'If the creature is flying and dives at least a set distance straight toward a target and then hits it with a melee attack, the attack deals extra damage.',
     effect:'+the extra damage noted in the trait, on one attack in one round.',
   },
   {
-    id:'deathBurst', name:'Death Burst', example:'Magmin', group:'burst',
+    id:'deathBurst', name:'Death Burst', example:'Magmin',
     value:{ label:'dmg/target', def:7, min:0, max:200 }, dprOnce:(v) => v * 2,
     desc:'When the creature dies it explodes. Each creature within range makes a saving throw, taking damage on a failure and half as much on a success.',
     effect:'Counted as affecting two creatures, in a single round.',
   },
   {
-    id:'pounce', name:'Pounce', example:'Tiger', group:'burst',
+    id:'pounce', name:'Pounce', example:'Tiger',
     value:{ label:'bonus dmg', def:8, min:0, max:200 }, dprOnce:(v) => v,
     desc:'If the creature moves at least a set distance straight toward a target and hits it with a claw attack, the target must save or be knocked prone. If the target is prone, the creature can make one bite attack against it as a bonus action.',
     effect:'+the damage of the bonus-action attack, in a single round.',
   },
   {
-    id:'surpriseAttack', name:'Surprise Attack', example:'Bugbear', group:'burst',
+    id:'surpriseAttack', name:'Surprise Attack', example:'Bugbear',
     value:{ label:'extra dmg', def:7, min:0, max:200 }, dprOnce:(v) => v,
     desc:'If the creature surprises a target and hits it during the first round of combat, the attack deals extra damage.',
     effect:'+the extra damage noted in the trait, in a single round.',
   },
   {
-    id:'woundedFury', name:'Wounded Fury', example:'Quaggoth', group:'burst',
+    id:'woundedFury', name:'Wounded Fury', example:'Quaggoth',
     value:{ label:'extra dmg', def:7, min:0, max:200 }, dprOnce:(v) => v,
     desc:'While at low hit points, the creature has advantage on attack rolls and deals extra damage on melee hits.',
     effect:'+the extra damage noted in the trait, in a single round.',
   },
   {
-    id:'swallow', name:'Swallow', example:'Behir', group:'burst',
+    id:'swallow', name:'Swallow', example:'Behir',
     value:{ label:'dmg/round', def:21, min:0, max:200 }, dprOnce:(v) => v * 2,
     desc:'The creature swallows a target it is grappling. The target is blinded and restrained inside, has total cover from outside, and takes damage at the start of each of the creature\'s turns.',
     effect:'Counted as swallowing one creature and dealing two rounds of damage to it.',

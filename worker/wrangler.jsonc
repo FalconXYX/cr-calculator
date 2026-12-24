@@ -8,7 +8,7 @@
   "ai": { "binding": "AI" },
   "vars": {
     // The pages allowed to call this. Origins only: scheme and host, no path.
-    "ALLOWED_ORIGINS": "https://parthjain.ca,https://itmatteredagreatdeal-tech.github.io,https://falconxyx.github.io,http://localhost:5173",
+    "ALLOWED_ORIGINS": "https://parthjain.ca,https://itmatteredagreatdeal-tech.github.io,http://localhost:5173",
     // Roughly 50 reads a day on the free allowance. If deploying says this
     // model needs a paid plan, use @cf/meta/llama-3.1-8b-instruct instead:
     // about 90 a day, and less careful with messy blocks.

@@ -35,7 +35,7 @@ const TIME_KEY = 'cr-calc-profile-times';
 /** The keys a local write has to be on for sync to care about it. */
 export const SYNCED_KEYS: readonly string[] = [PROFILE_KEY, TIME_KEY, TOMBSTONE_KEY, LIBRARY_KEY];
 
-export interface StampedProfile {
+interface StampedProfile {
   state: CalcState;
   savedAt: number;
 }

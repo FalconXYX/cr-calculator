@@ -279,22 +279,6 @@ export type SavedStatBlock = {
       : StatBlock[K];
 };
 
-/** Older spellings that should fold onto a current entry. */
-const ALIASES: Record<string, string> = { neutral: 'True Neutral' };
-
-/**
- * Match a saved value to the canonical entry, ignoring case.
- *
- * Blocks saved before the vocabularies were capitalised hold "humanoid" and
- * "unaligned", which would otherwise sit outside the list forever.
- */
-function canonical(value: string, list: readonly string[]): string {
-  const key = value.trim().toLowerCase();
-  const alias = ALIASES[key];
-  if (alias) return alias;
-  return list.find((o) => o.toLowerCase() === key) ?? value;
-}
-
 /** Saved blocks may predate a field, so merge onto the defaults. */
 export function reviveStatBlock(raw: unknown): StatBlock {
   const d = defaultStatBlock();
@@ -306,8 +290,6 @@ export function reviveStatBlock(raw: unknown): StatBlock {
     initiative: PROFICIENCY_TIERS.includes(s.initiative as ProficiencyTier)
       ? (s.initiative as ProficiencyTier)
       : d.initiative,
-    type: canonical(s.type ?? d.type, CREATURE_TYPES),
-    alignment: canonical(s.alignment ?? d.alignment, ALIGNMENTS),
     speeds: { ...d.speeds, ...(s.speeds ?? {}) },
     senses: { ...d.senses, ...(s.senses ?? {}) },
     abilities: { ...d.abilities, ...(s.abilities ?? {}) },
@@ -320,29 +302,15 @@ export function reviveStatBlock(raw: unknown): StatBlock {
     languages: [...(s.languages ?? [])],
     entries: {
       trait: [...(entries.trait ?? [])],
-      /* Bonus actions and reactions used to be lists of their own. Fold them
-         into the action list, tagged with what they were. */
-      action: [
-        ...(entries.action ?? []).map((e) => ({ ...e, kind: kindOf(e) })),
-        ...(entries.bonus ?? []).map((e) => ({ ...e, kind: 'bonus' as ActionKind })),
-        ...(entries.reaction ?? []).map((e) => ({ ...e, kind: 'reaction' as ActionKind })),
-      ],
+      action: (entries.action ?? []).map((e) => ({ ...e, kind: kindOf(e) })),
       legendary: [...(entries.legendary ?? [])],
       lair: [...(entries.lair ?? [])],
     },
   };
 }
 
-/**
- * Skills were once a flat list of proficient ids, before expertise existed.
- * Anything in that list was proficient, so that is what it becomes.
- */
 function reviveSkills(raw: unknown): Record<string, ProficiencyTier> {
   const out: Record<string, ProficiencyTier> = {};
-  if (Array.isArray(raw)) {
-    for (const id of raw) if (typeof id === 'string') out[id] = 'proficient';
-    return out;
-  }
   if (raw && typeof raw === 'object') {
     for (const [id, tier] of Object.entries(raw as Record<string, unknown>)) {
       if (tier === 'proficient' || tier === 'expertise') out[id] = tier;
@@ -353,6 +321,10 @@ function reviveSkills(raw: unknown): Record<string, ProficiencyTier> {
 
 let seq = 0;
 export const newEntryId = (): string => `e${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+/** "Adult Red Dragon" to "adult-red-dragon", for ids and file names. */
+export const slug = (s: string): string =>
+  s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /* ---------------- Derived numbers ---------------- */
 

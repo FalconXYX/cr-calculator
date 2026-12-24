@@ -16,12 +16,12 @@
 
 import { CR_TABLE, TIERS } from './crTable.ts';
 import { TRAITS, STAT_TRAITS } from './traits.ts';
-import type { CalcState, CrRow, Tier, TierId, Trait, Breakdown, Result } from './types.ts';
+import type { CalcState, CrRow, Tier, TierId, Trait, Result } from './types.ts';
 
 const LAST = CR_TABLE.length - 1;
 
-export const clampIndex = (i: number): number => Math.max(0, Math.min(LAST, i));
-export const row = (i: number): CrRow => CR_TABLE[clampIndex(i)]!;
+const clampIndex = (i: number): number => Math.max(0, Math.min(LAST, i));
+const row = (i: number): CrRow => CR_TABLE[clampIndex(i)]!;
 
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
@@ -36,13 +36,13 @@ export function tierById(id: TierId | string): Tier {
 
 /* ---- Table lookups. Both ranges are contiguous, so scan ascending. ---- */
 
-export function crIndexByHP(hp: number): number {
+function crIndexByHP(hp: number): number {
   if (hp <= 0) return 0;
   for (let i = 0; i <= LAST; i++) if (hp <= CR_TABLE[i]!.hpMax) return i;
   return LAST;
 }
 
-export function crIndexByDamage(dmg: number): number {
+function crIndexByDamage(dmg: number): number {
   if (dmg <= 0) return 0;
   for (let i = 0; i <= LAST; i++) if (dmg <= CR_TABLE[i]!.dmgMax) return i;
   return LAST;
@@ -68,7 +68,7 @@ export function snapToRung(value: number): number {
  * is a ceiling: sitting under it is not a penalty, only exceeding it counts.
  * Returning the actual value in that case yields a difference of 0.
  */
-export function expectedStat(crIndex: number, key: 'ac' | 'atk' | 'dc', actual: number): number {
+function expectedStat(crIndex: number, key: 'ac' | 'atk' | 'dc', actual: number): number {
   const r = row(crIndex);
   return r.cap ? Math.min(actual, r[key]) : r[key];
 }
@@ -80,7 +80,7 @@ export function expectedStat(crIndex: number, key: 'ac' | 'atk' | 'dc', actual: 
  * worth 0 CR. The original used Math.floor, so a 1-point DEFICIT silently
  * cost a full CR via Math.floor(-0.5) while the label printed "+0 CR".
  */
-export function crShift(actual: number, expected: number): number {
+function crShift(actual: number, expected: number): number {
   return Math.trunc((actual - expected) / 2);
 }
 
@@ -92,7 +92,7 @@ export function crShift(actual: number, expected: number): number {
  * stepping by rung index instead would turn +3 into 1/8 -> 1/4 -> 1/2 -> 1.
  * A deficit can take the rating to 0 but not below it.
  */
-export function adjustCr(baseIndex: number, shift: number): number {
+function adjustCr(baseIndex: number, shift: number): number {
   return snapToRung(Math.max(0, row(baseIndex).v + shift));
 }
 
@@ -106,9 +106,6 @@ export interface EngineInput {
   saveProficiencies?: number;
   attackBonus: number;
   saveDC: number;
-  offenseBy?: 'auto' | 'attack' | 'save';
-  damageMode?: 'flat' | 'rounds';
-  damagePerRound?: number;
   roundCount?: number;
   rounds?: number[];
   extraDamage?: number;
@@ -144,59 +141,43 @@ function activeTraits(input: EngineInput, tier: Tier): ActiveTrait[] {
   return out;
 }
 
-function computeEffectiveAC(input: EngineInput, tier: Tier, traits: ActiveTrait[]) {
-  const parts: Breakdown[] = [];
+function computeEffectiveAC(input: EngineInput, tier: Tier, traits: ActiveTrait[]): number {
   let ac = num(input.ac, 10);
 
   for (const { trait, value, gated } of traits) {
     if (gated || !trait.acActual) continue;
     const bonus = trait.acActual(value);
-    if (!bonus) continue;
-    ac += bonus;
-    parts.push({ label: `${trait.name} (actual AC)`, amount: bonus });
+    if (bonus) ac += bonus;
   }
-  const actualAC = ac;
 
-  if (input.flyAndRanged && tier.lowLevel) {
-    ac += 2;
-    parts.push({ label: 'Flying + ranged attacks', amount: 2 });
-  }
+  if (input.flyAndRanged && tier.lowLevel) ac += 2;
 
   const saves = Math.max(0, Math.floor(num(input.saveProficiencies, 0)));
-  if (saves >= 5) { ac += 4; parts.push({ label: `${saves} save proficiencies`, amount: 4 }); }
-  else if (saves >= 3) { ac += 2; parts.push({ label: `${saves} save proficiencies`, amount: 2 }); }
+  if (saves >= 5) ac += 4;
+  else if (saves >= 3) ac += 2;
 
   for (const { trait, gated } of traits) {
     if (gated || !trait.ac) continue;
     ac += trait.ac;
-    parts.push({ label: trait.name, amount: trait.ac });
   }
 
-  return { value: ac, actualAC, parts };
+  return ac;
 }
 
-function computeEffectiveHP(input: EngineInput, tier: Tier, traits: ActiveTrait[]) {
-  const parts: Breakdown[] = [];
+function computeEffectiveHP(input: EngineInput, tier: Tier, traits: ActiveTrait[]): number {
   const baseHP = Math.max(1, Math.round(num(input.hp, 1)));
 
   /* Resistance / immunity multiplier, then trait multipliers stacked
      ADDITIVELY so "double" plus "double" is triple, not quadruple.
      Compounding them balloons out of control fast. */
   let multiplier = 1;
-  if (input.damageImmunity) {
-    multiplier = tier.immune;
-    parts.push({ label: 'Damage immunities', amount: `x${tier.immune}` });
-  } else if (input.damageResistance) {
-    multiplier = tier.resist;
-    parts.push({ label: 'Damage resistances', amount: `x${tier.resist}` });
-  }
+  if (input.damageImmunity) multiplier = tier.immune;
+  else if (input.damageResistance) multiplier = tier.resist;
 
   for (const { trait, value, gated } of traits) {
     if (gated || !trait.hpMultAdd) continue;
     const add = trait.hpMultAdd(value, tier);
-    if (!add) continue;
-    multiplier += add;
-    parts.push({ label: trait.name, amount: `+${Math.round(add * 100)}%` });
+    if (add) multiplier += add;
   }
 
   let hp = Math.round(baseHP * multiplier);
@@ -204,23 +185,19 @@ function computeEffectiveHP(input: EngineInput, tier: Tier, traits: ActiveTrait[
   for (const { trait, value, gated } of traits) {
     if (gated || !trait.hpFlat) continue;
     const add = Math.round(trait.hpFlat(value, tier));
-    if (!add) continue;
-    hp += add;
-    parts.push({ label: trait.name, amount: `+${add} hp` });
+    if (add) hp += add;
   }
 
-  return { value: Math.max(1, hp), baseHP, multiplier, parts };
+  return Math.max(1, hp);
 }
 
-function computeEffectiveAttack(input: EngineInput, traits: ActiveTrait[]) {
-  const parts: Breakdown[] = [];
+function computeEffectiveAttack(input: EngineInput, traits: ActiveTrait[]): number {
   let atk = num(input.attackBonus, 0);
   for (const { trait, gated } of traits) {
     if (gated || !trait.atk) continue;
     atk += trait.atk;
-    parts.push({ label: trait.name, amount: trait.atk });
   }
-  return { value: atk, parts };
+  return atk;
 }
 
 /**
@@ -231,8 +208,7 @@ function computeEffectiveAttack(input: EngineInput, traits: ActiveTrait[]) {
  * entirely and came out stronger than it is. Here the divisor is always the
  * number of rounds being averaged, stated plainly in the UI.
  */
-function computeEffectiveDamage(input: EngineInput, traits: ActiveTrait[]) {
-  const parts: Breakdown[] = [];
+function computeEffectiveDamage(input: EngineInput, traits: ActiveTrait[]): number {
   const baseHP = Math.max(1, Math.round(num(input.hp, 1)));
 
   let perRound = 0;
@@ -241,39 +217,29 @@ function computeEffectiveDamage(input: EngineInput, traits: ActiveTrait[]) {
     if (gated) continue;
     if (trait.dprAll) {
       const add = trait.dprAll(value);
-      if (add) { perRound += add; parts.push({ label: trait.name, amount: `+${round1(add)}/round` }); }
+      if (add) perRound += add;
     }
     if (trait.dprFromHp) {
       const add = Math.floor(baseHP * trait.dprFromHp);
-      if (add) { perRound += add; parts.push({ label: `${trait.name} (HP/3)`, amount: `+${add}/round` }); }
+      if (add) perRound += add;
     }
     if (trait.dprOnce) {
       const add = trait.dprOnce(value);
-      if (add) { burst += add; parts.push({ label: trait.name, amount: `+${round1(add)} once` }); }
+      if (add) burst += add;
     }
   }
 
-  let rounds: number;
-  let baseTotal: number;
-  if (input.damageMode === 'rounds') {
-    rounds = Math.max(1, Math.min(6, Math.floor(num(input.roundCount, 3))));
-    const list = (input.rounds ?? []).slice(0, rounds).map((d) => Math.max(0, num(d, 0)));
-    while (list.length < rounds) list.push(0);
-    baseTotal = list.reduce((a, b) => a + b, 0);
-  } else {
-    /* Flat mode still averages a burst across three rounds, because a
-       monster with a one-off nova by definition varies round to round. */
-    rounds = 3;
-    baseTotal = Math.max(0, num(input.damagePerRound, 0)) * rounds;
-  }
+  const rounds = Math.max(1, Math.min(6, Math.floor(num(input.roundCount, 3))));
+  const list = (input.rounds ?? []).slice(0, rounds).map((d) => Math.max(0, num(d, 0)));
+  while (list.length < rounds) list.push(0);
+  const baseTotal = list.reduce((a, b) => a + b, 0);
 
   const extra = Math.max(0, num(input.extraDamage, 0));
-  if (extra) parts.push({ label: 'Off-turn / other damage', amount: `+${round1(extra)}/round` });
 
-  /* A once-per-fight trait is spread over at least three rounds, as flat mode
-     does, so that a single filled-in round does not count it every round. */
+  /* A once-per-fight trait is spread over at least three rounds, so that a
+     single filled-in round does not count it every round. */
   const value = baseTotal / rounds + burst / Math.max(3, rounds) + perRound + extra;
-  return { value: round1(value), rounds, burst, perRound: perRound + extra, parts };
+  return round1(value);
 }
 
 /**
@@ -299,8 +265,6 @@ export function engineInput(state: CalcState): EngineInput {
       : 0,
     attackBonus: state.attackBonus,
     saveDC: state.saveDC,
-    offenseBy: 'auto',
-    damageMode: 'rounds',
     roundCount: state.roundCount,
     rounds: Array.from({ length: state.roundCount }, (_, i) =>
       (state.primary[i] ?? 0) + (state.secondary[i] ?? 0)),
@@ -321,28 +285,21 @@ export function compute(input: EngineInput): Result {
   const saveDC = num(input.saveDC, 10);
 
   /* Defensive */
-  const hpIndex = crIndexByHP(hp.value);
-  const expectedAC = expectedStat(hpIndex, 'ac', ac.value);
-  const acShift = crShift(ac.value, expectedAC);
+  const hpIndex = crIndexByHP(hp);
+  const expectedAC = expectedStat(hpIndex, 'ac', ac);
+  const acShift = crShift(ac, expectedAC);
   const defIndex = adjustCr(hpIndex, acShift);
 
   /* Offensive */
-  const dmgIndex = crIndexByDamage(damage.value);
-  const expectedAtk = expectedStat(dmgIndex, 'atk', attack.value);
+  const dmgIndex = crIndexByDamage(damage);
+  const expectedAtk = expectedStat(dmgIndex, 'atk', attack);
   const expectedDC = expectedStat(dmgIndex, 'dc', saveDC);
-  const atkShift = crShift(attack.value, expectedAtk);
+  const atkShift = crShift(attack, expectedAtk);
   const dcShift = crShift(saveDC, expectedDC);
   const byAttackIndex = adjustCr(dmgIndex, atkShift);
   const bySaveIndex = adjustCr(dmgIndex, dcShift);
-
-  let offenseBy: 'attack' | 'save';
-  let offIndex: number;
-  if (input.offenseBy === 'attack') { offIndex = byAttackIndex; offenseBy = 'attack'; }
-  else if (input.offenseBy === 'save') { offIndex = bySaveIndex; offenseBy = 'save'; }
-  else {
-    offIndex = Math.max(byAttackIndex, bySaveIndex);
-    offenseBy = byAttackIndex >= bySaveIndex ? 'attack' : 'save';
-  }
+  const offIndex = Math.max(byAttackIndex, bySaveIndex);
+  const offenseBy = byAttackIndex >= bySaveIndex ? 'attack' : 'save';
 
   /* Final CR: average the two CR VALUES, then snap to a real rung. */
   const defRow = row(defIndex);
@@ -353,19 +310,13 @@ export function compute(input: EngineInput): Result {
 
   return {
     tier,
-    effective: {
-      ac: ac.value, actualAC: ac.actualAC, acParts: ac.parts,
-      hp: hp.value, hpBase: hp.baseHP, hpMultiplier: hp.multiplier, hpParts: hp.parts,
-      attack: attack.value, attackParts: attack.parts,
-      damage: damage.value, damageRounds: damage.rounds, damageParts: damage.parts,
-      saveDC,
-    },
-    defensive: { hpIndex, hpRow: row(hpIndex), expectedAC, acShift, index: defIndex, row: defRow },
+    effective: { ac, hp, attack, damage, saveDC },
+    defensive: { hpRow: row(hpIndex), expectedAC, acShift, row: defRow },
     offensive: {
-      dmgIndex, dmgRow: row(dmgIndex),
-      expectedAtk, atkShift, byAttackIndex, byAttackRow: row(byAttackIndex),
-      expectedDC, dcShift, bySaveIndex, bySaveRow: row(bySaveIndex),
-      index: offIndex, row: offRow, offenseBy,
+      dmgRow: row(dmgIndex),
+      expectedAtk, atkShift, byAttackRow: row(byAttackIndex),
+      expectedDC, dcShift, bySaveRow: row(bySaveIndex),
+      row: offRow, offenseBy,
     },
     final: {
       index: finalIndex, row: finalRow, average,

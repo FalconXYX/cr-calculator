@@ -292,21 +292,9 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
       }
       setReadFailed("There is nothing on the clipboard to read.");
     } catch {
-      /* Firefox has no clipboard.read at all, and every browser refuses it
-         without permission. Falling back to text alone is worth a try before
-         giving up, since readText is allowed in more places. */
-      try {
-        const text = await navigator.clipboard.readText();
-        if (text.trim()) {
-          arrive(text);
-          return;
-        }
-        setReadFailed("There is nothing on the clipboard to read.");
-      } catch {
-        setReadFailed(
-          "This browser will not let the page read your clipboard. Paste into the box above instead.",
-        );
-      }
+      setReadFailed(
+        "This browser will not let the page read your clipboard. Paste into the box above instead.",
+      );
     }
   }, [readPicture, arrive]);
 
@@ -330,29 +318,27 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
      judgement that the built-in reading was good enough. */
   const [forced, setForced] = useState<string | null>(null);
   const answered = useRef(new Map<string, Outcome>());
+  /* Decided here as well as in readWithAi, so that a block that does not
+     need the AI never shows the bar at all. Worked out while rendering rather
+     than set from the effect below: a state update there on every keystroke
+     queues a render behind each key, and keys that arrive fast enough pile
+     those up until React stops them as an infinite loop. */
+  const skipped = !!raw && !!readerUrl() && forced !== pasted &&
+    (whole !== pasted || needsHelp(raw) === null);
   useEffect(() => {
-    if (!raw || !readerUrl()) {
-      setThinking(false);
-      return;
-    }
-    const known = answered.current.get(pasted);
-    if (known) {
-      setAi({ text: pasted, outcome: known });
-      setThinking(false);
-      return;
-    }
-    /* Decided here as well as in readWithAi, so that a block that does not
-       need the AI never shows the bar at all. */
-    const force = forced === pasted;
-    if (!force && (whole !== pasted || needsHelp(raw) === null)) {
-      setAi({ text: pasted, outcome: { via: "skipped" } });
-      setThinking(false);
+    const known = raw ? answered.current.get(pasted) : undefined;
+    if (known) setAi({ text: pasted, outcome: known });
+    if (!raw || !readerUrl() || known || skipped) {
+      /* Only when it is on: even an update to the same value queues a render.
+         Read from this render on purpose; as a dependency, the request
+         switching it on would cancel itself. */
+      if (thinking) setThinking(false);
       return;
     }
     const cancel = new AbortController();
     const settle = window.setTimeout(() => {
       setThinking(true);
-      void readWithAi(pasted, raw, { signal: cancel.signal, force }).then((outcome) => {
+      void readWithAi(pasted, raw, { signal: cancel.signal, force: forced === pasted }).then((outcome) => {
         if (cancel.signal.aborted) return;
         if (outcome.via === "ai") answered.current.set(pasted, outcome);
         setAi({ text: pasted, outcome });
@@ -395,7 +381,11 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
     setReplaced(null);
   }, [replaced, onChange, onScore]);
 
-  const outcome = ai?.text === pasted ? ai.outcome : null;
+  /* A kept answer first, then the skip, then whatever the last request for
+     this text came back with. */
+  const outcome: Outcome | null =
+    ai?.text === pasted && (ai.outcome.via === "ai" || !skipped) ? ai.outcome
+      : skipped ? { via: "skipped" } : null;
   const parsed = outcome?.via === "ai" ? outcome.result : raw;
   const readPasted = useCallback(() => {
     if (parsed) load(parsed.block, parsed.block.name || "Monster");
@@ -490,15 +480,13 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
 
   /* "Copied" is a transient label on the button that pressed it. The timer is
      held in a ref so a second press restarts it instead of stacking. */
-  const [copied, setCopied] = useState<
-    "md" | "txt" | "png" | "fail" | "noimage" | null
-  >(null);
+  const [copied, setCopied] = useState<"md" | "txt" | "png" | "fail" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   /** Put the label back to normal once it has been read. */
-  const clearLater = useCallback((ms = 1600) => {
-    timer.current = setTimeout(() => setCopied(null), ms);
+  const clearLater = useCallback(() => {
+    timer.current = setTimeout(() => setCopied(null), 1600);
   }, []);
 
   const copy = useCallback(
@@ -582,11 +570,6 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
 
   const copyImage = useCallback(() => {
     clearTimeout(timer.current);
-    if (typeof ClipboardItem === "undefined") {
-      setCopied("noimage");
-      clearLater(3600);
-      return;
-    }
     /* The picture goes over as a promise rather than being awaited first.
        Safari only takes a clipboard write that is still inside the click that
        asked for it, and awaiting the canvas would let that click end. */
@@ -1313,12 +1296,6 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
           )}
           {copied === "fail" && (
             <span className="mm-note">Clipboard blocked by the browser.</span>
-          )}
-          {copied === "noimage" && (
-            <span className="mm-note">
-              This browser will not take a picture on its clipboard — use
-              Save PNG.
-            </span>
           )}
         </div>
         <StatBlockPreview sb={sb} d={d} columns={columns} />

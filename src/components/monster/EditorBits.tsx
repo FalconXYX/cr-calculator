@@ -49,7 +49,7 @@ export function Section({ title, count, open, onToggle, children }: SectionProps
 
 /* ---------------- Fields ---------------- */
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="mm-field">
       <span className="mm-label">{label}</span>
@@ -84,8 +84,6 @@ interface SelectFieldProps {
   value: string;
   options: readonly string[];
   onChange: (v: string) => void;
-  /** For options stored by id rather than by the words shown. */
-  labels?: Record<string, string>;
 }
 
 /**
@@ -95,14 +93,13 @@ interface SelectFieldProps {
  * from somewhere else — is kept as an extra option rather than silently
  * snapping to whatever happens to be first.
  */
-export function SelectField({ label, value, options, onChange, labels }: SelectFieldProps) {
+export function SelectField({ label, value, options, onChange }: SelectFieldProps) {
   const known = options.includes(value);
-  const show = (o: string) => labels?.[o] ?? o;
   return (
     <Field label={label}>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {!known && <option value={value}>{show(value) || '—'}</option>}
-        {options.map((o) => <option key={o} value={o}>{show(o)}</option>)}
+        {!known && <option value={value}>{value || '—'}</option>}
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
     </Field>
   );
@@ -153,7 +150,6 @@ interface ChipPickerProps {
   onChange: (next: string[]) => void;
   /** Adds a free-text box for anything the preset list does not cover. */
   custom?: boolean;
-  placeholder?: string;
 }
 
 /**
@@ -163,7 +159,7 @@ interface ChipPickerProps {
  * homebrew conditions have to be expressible — so a custom entry is kept in
  * the same array and rendered as a removable chip.
  */
-export function ChipPicker({ options, selected, onChange, custom, placeholder }: ChipPickerProps) {
+export function ChipPicker({ options, selected, onChange, custom }: ChipPickerProps) {
   const [draft, setDraft] = useState('');
   const extras = selected.filter((s) => !options.includes(s));
 
@@ -208,7 +204,7 @@ export function ChipPicker({ options, selected, onChange, custom, placeholder }:
             type="text"
             className="mm-text"
             value={draft}
-            placeholder={placeholder ?? 'Add…'}
+            placeholder="Add…"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
           />

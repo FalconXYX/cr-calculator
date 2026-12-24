@@ -53,6 +53,7 @@ export function TitleBar({
           </select>
           <button className="btn" type="button" onClick={onSaveProfile}>Save</button>
           <button
+            id="profileDelete"
             className="btn"
             type="button"
             aria-label="Delete this profile"

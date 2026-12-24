@@ -11,7 +11,7 @@
    to its own reader until the allowance resets at midnight UTC. Nothing on
    this path can be billed: going over does not charge, it fails. */
 
-import { AI_DEFAULT_MODEL, AI_MAX_INPUT, AI_PROMPT, AI_SCHEMA } from '../../src/lib/aiSchema.ts';
+import { AI_MAX_INPUT, AI_PROMPT, AI_SCHEMA } from '../../src/lib/aiSchema.ts';
 
 /** The one method of the Workers AI binding this needs. */
 interface Ai {
@@ -21,7 +21,7 @@ interface Ai {
 export interface Env {
   AI: Ai;
   /** Which model to ask. Set in wrangler.jsonc, so it can change without code. */
-  MODEL?: string;
+  MODEL: string;
   /** Comma-separated origins allowed to call this. */
   ALLOWED_ORIGINS?: string;
 }
@@ -83,7 +83,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   if (text.length > AI_MAX_INPUT) return reply({ error: 'too long' }, 413, cors);
 
   try {
-    const result = (await env.AI.run(env.MODEL || AI_DEFAULT_MODEL, {
+    const result = (await env.AI.run(env.MODEL, {
       messages: [
         { role: 'system', content: AI_PROMPT },
         { role: 'user', content: text },

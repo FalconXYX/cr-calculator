@@ -267,7 +267,7 @@ const WHOSE = '(?:its|his|her|their|the|a|an|one\\s+of\\s+its|one\\s+of\\s+his|o
 const BLOW = '(?:attacks?|strikes?)';
 
 /** One clause of a Multiattack: "two Claw attacks". */
-export interface RoutinePart {
+interface RoutinePart {
   times: number;
   /** More than one name means a choice between them for each attack. */
   names: string[];

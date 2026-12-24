@@ -30,7 +30,7 @@ jobs:
       - run: npm ci
 
       # The CR maths is the part worth gating a deploy on.
-      - name: Engine tests
+      - name: Tests
         run: npm test
 
       - name: Typecheck and build

@@ -13,8 +13,8 @@
    That split is the point. A stat block's attacks are what its offensive
    rating is made of, and a model asked to retype "15 (2d8 + 6) slashing" can
    hand back "15 (2d8 + 5)" without anyone noticing — the rating moves and
-   nothing says why. Quoting the ends and cutting the middle out of the real
-   text means the dice the calculator reads are the dice that were on the
+   nothing says why. Quoting where each body starts and cutting it out of the
+   real text means the dice the calculator reads are the dice that were on the
    page. It also makes the answer a third the length, which is a third the
    wait and three times as many reads out of each day's free allowance.
 
@@ -131,9 +131,6 @@ Return the stat block's structure as JSON. Rules:
    - name: the entry's name exactly as printed, including any "(Recharge 5-6)" or "(3/Day)" in it, without the full stop or colon after it.
    - opening: the first 4 to 6 words of the entry's text after its name, copied exactly.
    Do not include section headings, the sentence introducing legendary actions, page decoration, or template placeholder text such as "Enter the description".`;
-
-/** The model to ask, unless the Worker is configured with another. */
-export const AI_DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 
 /** The longest block the Worker will pass on, in characters. */
 export const AI_MAX_INPUT = 12_000;

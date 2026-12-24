@@ -35,7 +35,7 @@ export interface Tier {
   lowLevel: boolean;
 }
 
-export interface TraitValueSpec {
+interface TraitValueSpec {
   label: string;
   def: number;
   min: number;
@@ -54,7 +54,6 @@ export interface Trait {
   id: string;
   name: string;
   example?: string;
-  group?: string;
   desc: string;
   effect: string;
   /** Renders a number input beside the checkbox. */
@@ -107,48 +106,29 @@ export interface CalcState {
   traitValues: Record<string, number>;
 }
 
-export interface Breakdown {
-  label: string;
-  amount: string | number;
-}
-
 export interface Result {
   tier: Tier;
   effective: {
     ac: number;
-    actualAC: number;
-    acParts: Breakdown[];
     hp: number;
-    hpBase: number;
-    hpMultiplier: number;
-    hpParts: Breakdown[];
     attack: number;
-    attackParts: Breakdown[];
     damage: number;
-    damageRounds: number;
-    damageParts: Breakdown[];
     saveDC: number;
   };
   defensive: {
-    hpIndex: number;
     hpRow: CrRow;
     expectedAC: number;
     acShift: number;
-    index: number;
     row: CrRow;
   };
   offensive: {
-    dmgIndex: number;
     dmgRow: CrRow;
     expectedAtk: number;
     atkShift: number;
-    byAttackIndex: number;
     byAttackRow: CrRow;
     expectedDC: number;
     dcShift: number;
-    bySaveIndex: number;
     bySaveRow: CrRow;
-    index: number;
     row: CrRow;
     offenseBy: 'attack' | 'save';
   };

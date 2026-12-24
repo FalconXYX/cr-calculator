@@ -4,25 +4,12 @@
    That is the whole dependency: the library reads and writes through the same
    two guarded helpers the rest of the app uses. */
 
+import { done, is, memoryStorage } from './helpers.ts';
 import { defaultStatBlock } from '../src/lib/statblock.ts';
 
-const store = new Map<string, string>();
-(globalThis as { localStorage?: unknown }).localStorage = {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => { store.set(k, v); },
-  removeItem: (k: string) => { store.delete(k); },
-  clear: () => { store.clear(); },
-};
+const store = memoryStorage();
 
 const { forgetMonster, saveMonster, savedMonsters } = await import('../src/lib/library.ts');
-
-let pass = 0;
-let fail = 0;
-function is(label: string, got: unknown, want: unknown): void {
-  const ok = String(got) === String(want);
-  ok ? pass++ : fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  ->  got ${got}${ok ? '' : `, want ${want}`}`);
-}
 
 const named = (name: string, hp = 10) => {
   const b = defaultStatBlock();
@@ -77,5 +64,4 @@ is('a row with a name is salvaged, the rest dropped', salvaged.length, 1);
 is('and the missing block is filled in from the defaults',
   salvaged[0]?.block.acValue, defaultStatBlock().acValue);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

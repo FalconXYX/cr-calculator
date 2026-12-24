@@ -37,12 +37,11 @@ interface PopoverApi {
   toggle: (id: string, anchor: HTMLElement, content: PopoverContent) => void;
   scheduleHide: () => void;
   cancelHide: () => void;
-  close: () => void;
 }
 
 const Ctx = createContext<PopoverApi | null>(null);
 
-export function usePopoverApi(): PopoverApi {
+function usePopoverApi(): PopoverApi {
   const api = useContext(Ctx);
   if (!api) throw new Error('usePopoverApi used outside <PopoverProvider>');
   return api;
@@ -50,8 +49,27 @@ export function usePopoverApi(): PopoverApi {
 
 /** Only fine pointers get hover-to-open; touch users tap. */
 const canHover = (): boolean =>
-  typeof window !== 'undefined' &&
   window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/**
+ * Put a floating box under its anchor, or above it when there is no room
+ * below, and keep it inside the viewport. `align` lines it up with the
+ * anchor's centre or with its right edge.
+ */
+export function placeNear(box: HTMLElement, anchor: DOMRect, align: 'center' | 'end'): void {
+  const p = box.getBoundingClientRect();
+  const margin = 8;
+  const wanted = align === 'center' ? anchor.left + anchor.width / 2 - p.width / 2 : anchor.right - p.width;
+  const left = Math.max(margin, Math.min(wanted, window.innerWidth - p.width - margin));
+
+  let top = anchor.bottom + 5;
+  if (top + p.height > window.innerHeight - margin) {
+    const above = anchor.top - p.height - 5;
+    top = above >= margin ? above : Math.max(margin, window.innerHeight - p.height - margin);
+  }
+  box.style.left = `${Math.round(left)}px`;
+  box.style.top = `${Math.round(top)}px`;
+}
 
 export function PopoverProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Anchored | null>(null);
@@ -87,10 +105,6 @@ export function PopoverProvider({ children }: { children: ReactNode }) {
           setState((prev) => (prev?.pinned ? prev : null));
         }, 120);
       },
-      close() {
-        cancelHide();
-        setState(null);
-      },
     };
   }, [state]);
 
@@ -113,18 +127,7 @@ export function PopoverProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const p = pop.getBoundingClientRect();
-      const margin = 8;
-      let left = t.left + t.width / 2 - p.width / 2;
-      left = Math.max(margin, Math.min(left, window.innerWidth - p.width - margin));
-
-      let top = t.bottom + 5;
-      if (top + p.height > window.innerHeight - margin) {
-        const above = t.top - p.height - 5;
-        top = above >= margin ? above : Math.max(margin, window.innerHeight - p.height - margin);
-      }
-      pop.style.left = `${Math.round(left)}px`;
-      pop.style.top = `${Math.round(top)}px`;
+      placeNear(pop, t, 'center');
     };
 
     place();

@@ -32,7 +32,7 @@ function storedAccount(): Account {
   };
 }
 
-export type SyncPhase =
+type SyncPhase =
   /** No client ID is configured, so there is nothing to show. */
   | 'off'
   /** Configured, nobody signed in. */

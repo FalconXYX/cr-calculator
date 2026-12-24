@@ -5,17 +5,12 @@
    silently deletes somebody's work. There is no browser here, so localStorage
    is stood up as a plain object, the same as the library's own test. */
 
+import { done, is, memoryStorage } from './helpers.ts';
 import { defaultStatBlock } from '../src/lib/statblock.ts';
 import { DEFAULTS } from '../src/lib/calcState.ts';
 import type { CalcState } from '../src/lib/types.ts';
 
-const store = new Map<string, string>();
-(globalThis as { localStorage?: unknown }).localStorage = {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => { store.set(k, v); },
-  removeItem: (k: string) => { store.delete(k); },
-  clear: () => { store.clear(); },
-};
+const store = memoryStorage();
 
 const {
   applySnapshot, digest, emptySnapshot, landSnapshot, localSnapshot, merge,
@@ -25,14 +20,6 @@ const { forgetMonster, saveMonster, savedMonsters } = await import('../src/lib/l
 const { noTombstones, tombstones } = await import('../src/lib/tombstones.ts');
 
 type Snapshot = ReturnType<typeof emptySnapshot>;
-
-let pass = 0;
-let fail = 0;
-function is(label: string, got: unknown, want: unknown): void {
-  const ok = String(got) === String(want);
-  ok ? pass++ : fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  ->  got ${got}${ok ? '' : `, want ${want}`}`);
-}
 
 const DAY = 24 * 60 * 60 * 1000;
 const T = 1_700_000_000_000;
@@ -226,5 +213,4 @@ console.log('\n--- without a click, Google is not asked ---');
   is('or reaching Drive', fetched, 0);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exitCode = 1;
+done();

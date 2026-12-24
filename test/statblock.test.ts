@@ -1,5 +1,6 @@
 /* Monster Maker regression tests. Run with `npm test`. */
 
+import { done, is } from './helpers.ts';
 import * as S from '../src/lib/statblock.ts';
 import { toMarkdown, toPlainText } from '../src/lib/statblockText.ts';
 import { vibeCheck } from '../src/lib/vibeCheck.ts';
@@ -20,14 +21,6 @@ import { detag } from '../src/lib/detag.ts';
 import { findSelfName, renameThroughout, selfNameFor } from '../src/lib/rename.ts';
 import type { CalcState } from '../src/lib/types.ts';
 import { CR_TABLE } from '../src/lib/crTable.ts';
-
-let pass = 0;
-let fail = 0;
-function is(label: string, got: unknown, want: unknown): void {
-  const ok = String(got) === String(want);
-  ok ? pass++ : fail++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  ->  got ${got}${ok ? '' : `, want ${want}`}`);
-}
 
 const CR1 = CR_TABLE[4]!;   // prof +2
 const CR10 = CR_TABLE[13]!; // prof +4
@@ -128,10 +121,6 @@ const pd = S.derive(pairs, CR1);
 is('every skill reads its own ability modifier',
   S.SKILLS.every((x) => pd.skillBonus[x.id] === pd.mods[x.ability] + 2), true);
 
-/* Skills were a flat list of proficient ids before expertise existed. */
-const oldSkills = S.reviveStatBlock({ skills: ['stealth', 'perception'] });
-is('an old skill list becomes proficiencies', oldSkills.skills['stealth'], 'proficient');
-is('and every entry in it', oldSkills.skills['perception'], 'proficient');
 is('a tiered object survives',
   S.reviveStatBlock({ skills: { stealth: 'expertise' } }).skills['stealth'], 'expertise');
 is('a junk tier is dropped',
@@ -215,15 +204,6 @@ is('fills a missing nested value', revived.abilities.cha, 10);
 is('fills a field added later', revived.legendaryCount, 3);
 is('entry groups always exist', Array.isArray(revived.entries.lair), true);
 is('garbage in gives defaults out', S.reviveStatBlock(null).name, 'Monster');
-/* Blocks saved before the vocabularies were capitalised. */
-is('a lowercase type is folded onto the canonical spelling',
-  S.reviveStatBlock({ type: 'humanoid' }).type, 'Humanoid');
-is('a lowercase alignment likewise',
-  S.reviveStatBlock({ alignment: 'chaotic evil' }).alignment, 'Chaotic Evil');
-is('the old bare Neutral becomes True Neutral',
-  S.reviveStatBlock({ alignment: 'Neutral' }).alignment, 'True Neutral');
-is('Unaligned survives now that it is back',
-  S.reviveStatBlock({ alignment: 'unaligned' }).alignment, 'Unaligned');
 is('an unknown value is kept rather than snapped',
   S.reviveStatBlock({ type: 'Aberrant Horror' }).type, 'Aberrant Horror');
 is('undefined gives defaults out', S.reviveStatBlock(undefined).size, 'Medium');
@@ -317,19 +297,6 @@ is('authored order holds inside a group',
 is('an empty kind is left out',
   S.actionsByKind([{ id: 'x', name: 'A', text: '' }]).length, 1);
 is('an empty list gives no groups', S.actionsByKind([]).length, 0);
-
-/* Bonus actions and reactions used to be lists of their own. */
-const oldEntries = S.reviveStatBlock({ entries: {
-  action: [{ id: 'a', name: 'Claw', text: '' }],
-  bonus: [{ id: 'b', name: 'Shift', text: '' }],
-  reaction: [{ id: 'r', name: 'Parry', text: '' }],
-} });
-is('old lists collapse into one', oldEntries.entries.action.length, 3);
-is('the action keeps its kind', S.kindOf(oldEntries.entries.action[0]!), 'action');
-is('the bonus action is tagged', S.kindOf(oldEntries.entries.action[1]!), 'bonus');
-is('the reaction is tagged', S.kindOf(oldEntries.entries.action[2]!), 'reaction');
-is('and nothing is lost',
-  oldEntries.entries.action.map((e) => e.name).join(','), 'Claw,Shift,Parry');
 
 console.log('\n--- Roll20 export ---');
 const r20 = S.defaultStatBlock();
@@ -1142,5 +1109,4 @@ console.log('\n--- header labels ---');
   is('"Saves" is read', block.saves.join(','), 'str,con');
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

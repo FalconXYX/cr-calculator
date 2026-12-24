@@ -52,10 +52,6 @@ export const TIERS: Tier[] = [
   { id:'17+',   label:'CR 17+',   min:17, max:Infinity, resist:1,    immune:1.25, fortHP:28, lowLevel:false },
 ];
 
-/** Which band a rating falls in. */
-export const tierForCr = (value: number): TierId =>
-  (TIERS.find((t) => value >= t.min && value <= t.max) ?? TIERS[0]!).id;
-
 /**
  * Which band a creature belongs to, judged by its proficiency bonus.
  *

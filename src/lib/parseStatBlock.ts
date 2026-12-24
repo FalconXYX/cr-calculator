@@ -18,6 +18,7 @@ import {
 import type {
   Ability, ActionKind, Entry, EntrySection, SizeId, StatBlock,
 } from './statblock.ts';
+import { CR_TABLE } from './crTable.ts';
 
 export interface ParseReport {
   /** Read straight off the text. */
@@ -975,8 +976,9 @@ export function parseStatBlock(input: string): ParseResult {
     ?? first(lines.slice(0, 4).join('\n'), /\b(?:Challenge|CR)\b\s*:?\s*([\d/]+)/i);
   if (statedPb !== null) block.proficiencyBonus = statedPb;
   else if (cr) {
-    const value = cr.includes('/') ? 0 : Number(cr);
-    block.proficiencyBonus = Math.max(2, Math.min(9, 2 + Math.floor(Math.max(0, value - 1) / 4)));
+    /* Every fraction has CR 0's bonus, and anything past the table has CR 30's. */
+    const value = cr.includes('/') ? 0 : Math.min(Number(cr), 30);
+    block.proficiencyBonus = CR_TABLE.find((r) => r.v === value)!.prof;
     report.unsure.push(`Proficiency bonus not stated; CR ${cr} implies +${block.proficiencyBonus}`);
   } else {
     report.missing.push('Proficiency bonus and challenge rating');

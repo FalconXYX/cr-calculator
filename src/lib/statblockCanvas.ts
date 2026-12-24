@@ -17,7 +17,7 @@ const cssFont = (font: FontSpec, palette: Palette): string => [
 ].filter(Boolean).join(' ');
 
 /** Canvas measures text the same way it draws it, which is the whole point. */
-export const canvasMeasure = (ctx: CanvasRenderingContext2D, palette: Palette): Measure =>
+const canvasMeasure = (ctx: CanvasRenderingContext2D, palette: Palette): Measure =>
   (text, font) => {
     ctx.font = cssFont(font, palette);
     return ctx.measureText(text).width;

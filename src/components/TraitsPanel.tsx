@@ -211,41 +211,37 @@ export function TraitsPanel({
         {/* Always shown, even before the catalogue arrives: it is the button
             that fetches it, so hiding it until it is loaded would mean it
             never loaded at all. */}
-        {(
-          <>
-            <button
-              type="button"
-              className="grouphead grouptoggle"
-              aria-expanded={manualOpen}
-              aria-controls="manualGroup"
-              onClick={() => setShowManual((v) => !v)}
-            >
-              {manualOpen ? '▾ ' : '▸ '}Other traits
-              {manualTraits.length > 0 && ` (${matches.manual.length})`}
-            </button>
-            <div className="noeffect-group" id="manualGroup" hidden={!manualOpen}>
-              {manualOpen && !manualTraits.length && (
-                <div className="trait-waiting">
-                  <Progress label="Fetching the catalogue" />
-                </div>
-              )}
-              {matches.manual.map((t) => (
-                <div className="trait readonly" key={t.id}>
-                  <span className="trait-name">{t.name}</span>
-                  <InfoButton
-                    content={{
-                      title: t.name,
-                      example: t.example,
-                      desc: t.text,
-                      effect: 'Not one of the features the DMG puts a number on. Score it by hand — if it adds damage, add the damage; if it keeps the creature alive longer, raise the hit points.',
-                    }}
-                    label={`What ${t.name} does`}
-                  />
-                </div>
-              ))}
+        <button
+          type="button"
+          className="grouphead grouptoggle"
+          aria-expanded={manualOpen}
+          aria-controls="manualGroup"
+          onClick={() => setShowManual((v) => !v)}
+        >
+          {manualOpen ? '▾ ' : '▸ '}Other traits
+          {manualTraits.length > 0 && ` (${matches.manual.length})`}
+        </button>
+        <div className="noeffect-group" id="manualGroup" hidden={!manualOpen}>
+          {manualOpen && !manualTraits.length && (
+            <div className="trait-waiting">
+              <Progress label="Fetching the catalogue" />
             </div>
-          </>
-        )}
+          )}
+          {matches.manual.map((t) => (
+            <div className="trait readonly" key={t.id}>
+              <span className="trait-name">{t.name}</span>
+              <InfoButton
+                content={{
+                  title: t.name,
+                  example: t.example,
+                  desc: t.text,
+                  effect: 'Not one of the features the DMG puts a number on. Score it by hand — if it adds damage, add the damage; if it keeps the creature alive longer, raise the hit points.',
+                }}
+                label={`What ${t.name} does`}
+              />
+            </div>
+          ))}
+        </div>
 
         {nothingFound && <p className="tip">No traits match “{search}”.</p>}
       </div>

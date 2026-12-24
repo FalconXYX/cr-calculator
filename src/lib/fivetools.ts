@@ -8,7 +8,7 @@
    through the reader to check that what comes back is what went in. */
 
 import {
-  ABILITIES, CONDITIONS, PROFICIENCY_MULTIPLIER, SKILLS, hitDice, kindOf, sign,
+  ABILITIES, CONDITIONS, PROFICIENCY_MULTIPLIER, SKILLS, hitDice, kindOf, sign, slug,
 } from './statblock.ts';
 import type { Derived, Entry, SizeId, StatBlock } from './statblock.ts';
 
@@ -157,7 +157,7 @@ const entriesOf = (list: readonly Entry[]): Record<string, unknown>[] =>
   }));
 
 /** The source a homebrew file declares and every creature in it points at. */
-export const SOURCE_ID = 'CRCalc';
+const SOURCE_ID = 'CRCalc';
 
 export interface FiveToolsOptions {
   /** What the block is rated at, which the calculator decides rather than the block. */
@@ -268,4 +268,4 @@ export const toFiveToolsJson = (sb: StatBlock, d: Derived, options: FiveToolsOpt
   `${JSON.stringify(toFiveTools(sb, d, options), null, 2)}\n`;
 
 export const fiveToolsFilename = (sb: StatBlock): string =>
-  `${(sb.name || 'monster').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'monster'}-5etools.json`;
+  `${slug(sb.name || 'monster') || 'monster'}-5etools.json`;
