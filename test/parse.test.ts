@@ -19,7 +19,7 @@ import { MONSTER_TEMPLATES } from '../src/data/monsterTemplates.ts';
 import { SEALED_TEMPLATES } from '../src/data/monsterTemplatesSealed.ts';
 import { open as openVault } from '../src/lib/vault.ts';
 import { templateBlock } from '../src/lib/catalog.ts';
-import { gutter, gutters } from '../src/lib/ocr.ts';
+import { gutter, gutters, inkOnly, repairMisreads } from '../src/lib/ocr.ts';
 import { vibeCheck } from '../src/lib/vibeCheck.ts';
 import { compute, engineInput } from '../src/lib/engine.ts';
 import { CR_TABLE } from '../src/lib/crTable.ts';
@@ -243,8 +243,8 @@ is('a score that lost a digit is put back by its modifier', scores(eleven), '10 
 is('- and the correction is reported', eleven.report.unsure.some((u) => /Intelligence read as 1, but beside \+0 it is 11/.test(u)), true);
 is('a score that agrees with its modifier is left alone',
   scores(table(['STR 1 -5 -5 DEX 20 +5 +5 CON 10 +0 +0', 'INT 6 -2 -2 WIS 12 +1 +1 CHA 6 -2 -2'])), '1 20 10 6 12 6');
-is('a disagreement that is not a lost digit is left as read',
-  scores(table(['STR 18 +8 +8 DEX 15 +2 +2 CON 10 +0 +0', 'INT 6 -2 -2 WIS 12 +1 +1 CHA 6 -2 -2'])), '18 15 10 6 12 6');
+is('a score that its modifier and its save both contradict is outvoted',
+  scores(table(['STR 18 +8 +8 DEX 15 +2 +2 CON 10 +0 +0', 'INT 6 -2 -2 WIS 12 +1 +1 CHA 6 -2 -2'])), '26 15 10 6 12 6');
 
 /* Small screenshots: the bracket after a score is read as more digits, and
    a cell can be lost outright. Each cell ends on its bracket, so one that
@@ -279,8 +279,8 @@ is('a lost cell is not filled from the Saving Throws line', scores(lostWithSaves
 is('- it is reported missing instead',
   lostWithSaves.report.missing.filter((m) => /score/i.test(m)).join('; '), 'Wisdom score');
 is('nor from a Skills line', table(['STR DEX CON INT WIS CHA', '9(-1) 14(+2) ME) 17(+3) 12(+1) 11(+0)', 'Skills Con +4']).block.abilities.con, 10);
-is('a bonus is never a score: "WIS +1 +3" with its score lost',
-  table(['STR 10 +0 +0 DEX 12 +1 +1 CON 14 +2 +2', 'INT 10 +0 +0 WIS +1 +3 CHA 14 +2 +4']).block.abilities.wis, 10);
+is('a score that is gone comes back from its modifier: "WIS +1 +3"',
+  table(['STR 10 +0 +0 DEX 12 +1 +1 CON 14 +2 +2', 'INT 10 +0 +0 WIS +1 +3 CHA 14 +2 +4']).block.abilities.wis, 12);
 const prose = table(['STR DEX CON INT WIS CHA', '18(+4) 12(+1) 14(+2) ME) ME) 11(+0)',
   'Clash of Wills (Recharge 5–6). Intelligence-based checks against it take a 2 penalty.']);
 is('prose naming an ability is not its score', scores(prose), '18 12 14 10 10 11');
@@ -289,8 +289,8 @@ is('- the two unread scores are reported',
 is('modifiers wrapped onto the line under the scores',
   scores(table(['STR DEX CON INT WIS CHA', '20 12 17 3 12 7', '(+5) (+1) (+3) (-4) (+1) (-2)'])), '20 12 17 3 12 7');
 const contradicts = table(['STR 16 +4 +6 DEX 12 +1 +1 CON 14 +2 +2', 'INT 10 +0 +0 WIS 12 +1 +1 CHA 8 -1 -1']);
-is('a score its own modifier contradicts is kept but reported',
-  contradicts.report.unsure.some((u) => /Strength reads 16, but its modifier is \+4/.test(u)), true);
+is('- and it is reported',
+  contradicts.report.unsure[0], 'Strength read as 16, but beside +4 it is 18');
 
 console.log('\n--- names the way pictures give them back ---');
 const named = (top: string[]) => parseStatBlock([...top, 'Large Construct, Unaligned', 'Armor Class 17',
@@ -354,7 +354,8 @@ const WIDTH = 400;
 const HEIGHT = 100;
 /* Text, not solid blocks: a row through a line of writing catches letter
    strokes and misses the gaps between them, which is what tells it apart from
-   a ruled line. `rules` draws those, right across the page. */
+   a ruled line, and the lines have space between them. `rules` draws those
+   ruled lines, right across the page. */
 const page = (
   bands: readonly (readonly [number, number])[], rules: readonly number[] = [],
 ): { width: number; height: number; data: number[] } => {
@@ -364,7 +365,7 @@ const page = (
     data[i] = 0; data[i + 1] = 0; data[i + 2] = 0; data[i + 3] = 255;
   };
   for (const [from, to] of bands) {
-    for (let y = 0; y < HEIGHT; y++) for (let x = from; x < to; x += 3) mark(x, y);
+    for (let y = 0; y < HEIGHT; y++) if (y % 10 < 6) for (let x = from; x < to; x += 3) mark(x, y);
   }
   for (const y of rules) for (let x = 0; x < WIDTH; x++) mark(x, y);
   return { width: WIDTH, height: HEIGHT, data };
@@ -435,6 +436,168 @@ is('- and the cuts come back in order across the page',
 /* The first cut is still found by the old rule, in the middle of the page,
    so nothing that reads as one column today starts being split in two. */
 is('a wide margin is still not a column', gutters(page([[120, 280]])).length, 0);
+
+/* Two lines on the right whose word gap lines up: a gap, not a third column. */
+const shortRight = page([[10, 190]]);
+for (let y = 0; y < 16; y++) {
+  if (y % 10 >= 6) continue;
+  for (let x = 210; x < 390; x += 3) {
+    if (x >= 290 && x < 302) continue;
+    const i = (y * WIDTH + x) * 4;
+    shortRight.data[i] = 0; shortRight.data[i + 1] = 0; shortRight.data[i + 2] = 0;
+  }
+}
+is('a short column is not cut at a word gap', gutters(shortRight).length, 1);
+
+console.log('\n--- the picture cleaned before it is read ---');
+const paperOf = (rgb: readonly [number, number, number]) => {
+  const p = page([[20, 180], [220, 380]]);
+  for (let i = 0; i < p.data.length; i += 4) {
+    if (p.data[i] === 255) { p.data[i] = rgb[0]; p.data[i + 1] = rgb[1]; p.data[i + 2] = rgb[2]; }
+  }
+  return p;
+};
+const ruledPage = paperOf([255, 255, 255]);
+for (let y = 46; y < 49; y++) for (let x = 20; x < 180; x++) ruledPage.data[(y * WIDTH + x) * 4] = 0;
+inkOnly(ruledPage);
+is('a rule between sections is erased', ruledPage.data[(47 * WIDTH + 100) * 4], 255);
+is('- and the writing beside it stays', ruledPage.data[(42 * WIDTH + 20) * 4]! < 160, true);
+const greyPaper = paperOf([150, 150, 150]);
+is('grey paper hides the gutter from a fixed grey', gutter(greyPaper), null);
+inkOnly(greyPaper);
+is('- and measured against the paper it is found', Boolean(gutter(greyPaper)), true);
+
+/* A title bar is rows of ink, as a divider is, with the writing on it. */
+const barred = paperOf([255, 255, 255]);
+for (let y = 0; y < 30; y++) {
+  for (let x = 20; x < 380; x++) {
+    const isWriting = y >= 10 && y < 16 && x % 3 === 0;
+    barred.data.fill(isWriting ? 255 : 60, (y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 3);
+  }
+}
+inkOnly(barred);
+is('white writing on a dark bar comes back as ink', barred.data[(12 * WIDTH + 201) * 4]! < 160, true);
+is('- and the bar itself as paper', barred.data[(12 * WIDTH + 200) * 4]! > 200, true);
+
+/* A page with some rows of pixels filled in, and what is left on it once it is cleaned. */
+type Patch = readonly [
+  left: number, right: number, top: number, bottom: number, shade: number, blue?: number,
+];
+const cleaned = (writing: boolean, ...patches: Patch[]) => {
+  const p = page(writing ? [[20, 380]] : []);
+  for (const [left, right, top, bottom, shade, blue = shade] of patches) {
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) p.data.splice((y * WIDTH + x) * 4, 4, shade, shade, blue, 255);
+    }
+  }
+  return inkOf(p);
+};
+const inkOf = (p: ReturnType<typeof page>) => {
+  inkOnly(p);
+  return (x: number, y: number): 'ink' | 'paper' => (p.data[(y * WIDTH + x) * 4]! < 160 ? 'ink' : 'paper');
+};
+/* Every other row of a table is shaded, and so are the title bars over single lines. */
+const striped = cleaned(true, [20, 380, 0, 17, 200], [20, 380, 30, 47, 200]);
+is('writing between two shaded bars stays', `${striped(20, 23)}, ${striped(22, 23)}`, 'ink, paper');
+const touching = cleaned(false, [20, 380, 10, 34, 60], [20, 380, 34, 58, 190], [200, 240, 42, 48, 0]);
+is('writing on the second of two bars that touch stays', `${touching(210, 45)}, ${touching(100, 45)}`, 'ink, paper');
+const framed = cleaned(true, [20, 200, 0, 30, 60], [20, 26, 0, 92, 60], [20, 200, 62, 92, 60]);
+is('so does writing in a frame with heavy bars', `${framed(110, 43)}, ${framed(111, 43)}`, 'ink, paper');
+const art = cleaned(false, ...Array.from({ length: 360 }, (_, i): Patch => [20 + i, 21 + i, 20, 50, (i % 4) * 40]));
+is('a patch of many colours is erased, not read', [22, 23, 24, 25].map((x) => art(x, 35)).join(),
+  'paper,paper,paper,paper');
+is('bold letters that touch are no bar', cleaned(false, [100, 160, 40, 51, 0])(130, 45), 'ink');
+is('nor is a long word a divider in a small picture', cleaned(false, [100, 200, 40, 47, 0])(150, 43), 'ink');
+const marked = cleaned(false, [100, 130, 40, 52, 255, 0], [110, 112, 44, 48, 20]);
+is('a yellow highlighter stays light around its writing',
+  `${marked(111, 46)}, ${marked(105, 46)}`, 'ink, paper');
+is('- which a yellow speck does not', cleaned(false, [100, 101, 40, 52, 255, 0])(100, 46), 'ink');
+/* Three columns of pixels in five have a shade of their own, as in small letters. */
+const small = (right: number, shade: number, blue: number, ...others: number[]) =>
+  cleaned(false, [100, right, 36, 60, shade, blue], ...Array.from({ length: (right - 100) / 5 }, (_, i) =>
+    others.map((other, at): Patch => [100 + i * 5 + at, 101 + i * 5 + at, 36, 60, other])).flat());
+const long = small(300, 255, 0, 20, 70, 120);
+is('- also a long one with little of it showing', `${long(200, 46)}, ${long(204, 46)}`, 'ink, paper');
+is('dark letters that touch are no bar', small(180, 20, 20, 70, 110, 150)(104, 46), 'ink');
+/* The right side of a photograph is two fifths darker. */
+const photo = page([[20, 380]]);
+photo.data.forEach((value, i) => {
+  if (i % 4 < 3) photo.data[i] = value * (1 - (0.4 * ((i >> 2) % WIDTH)) / WIDTH);
+});
+const lit = inkOf(photo);
+is('writing in the shadow on a photograph stays', `${lit(377, 43)}, ${lit(378, 43)}`, 'ink, paper');
+const panel = cleaned(false, [240, 400, 0, 100, 150], [300, 303, 40, 48, 255]);
+is('a grey panel is no shadow, and its white writing stays',
+  `${panel(301, 44)}, ${panel(320, 44)}`, 'ink, paper');
+const tall = { width: WIDTH, height: 800, data: new Array<number>(WIDTH * 800 * 4).fill(255) };
+tall.data.fill(200, 0, WIDTH * 60 * 4);
+tall.data.fill(255, (30 * WIDTH + 200) * 4, (30 * WIDTH + 203) * 4);
+inkOnly(tall);
+is('nor is a title band on a tall page', tall.data[(30 * WIDTH + 201) * 4]! < 220, true);
+
+/* The gap inside an ability table, on a picture of nothing but the top. */
+const topOnly = page([[20, 240]]);
+for (let y = 60; y < 90; y++) {
+  if (y % 10 >= 6) continue;
+  for (let x = 260; x < 380; x += 3) {
+    topOnly.data.fill(0, (y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 3);
+  }
+}
+is('a table is not cut in two at its own gap', gutters(topOnly).length, 0);
+/* Five lines on the right that stand level with none on the left, under a title that is on the left alone. */
+const shortColumn = page([[20, 180]]);
+for (let y = 34; y < 84; y++) {
+  for (let x = 220; x < 380 && y % 10 >= 4; x += 3) {
+    shortColumn.data.fill(0, (y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 3);
+  }
+}
+is('a short column beside a long one is cut from it', gutters(shortColumn).length, 1);
+
+console.log('\n--- what recognition gets wrong, put right ---');
+is('a one drawn as a stroke', repairMisreads('Armor Class |7\nHit Points [50 (20d10 + 40)'),
+  'Armor Class 17\nHit Points 150 (20d10 + 40)');
+is('a six read as é in dice', repairMisreads('Hit: 5 (1dé + 2) Bludgeoning damage.'), 'Hit: 5 (1d6 + 2) Bludgeoning damage.');
+is('ones as strokes in the ability row', repairMisreads('9 (-1) 14 (+2) Il (+0) 17 (+3)'), '9 (-1) 14 (+2) 11 (+0) 17 (+3)');
+is('- and in one with saves', repairMisreads('Str 16 +3 +| Dex 1| +0 =|'), 'Str 16 +3 +1 Dex 11 +0 =1');
+is('a frame bar beside words stays', repairMisreads('| Damage Vulnerabilities Fire |'), '| Damage Vulnerabilities Fire |');
+is('a plus read as a four', repairMisreads('Melee Attack Roll: 49, reach 15 ft.\nSkills Perception 46'),
+  'Melee Attack Roll: +9, reach 15 ft.\nSkills Perception +6');
+is('- but forty feet are left alone', repairMisreads('within 30 feet (40 ft. if flying)'), 'within 30 feet (40 ft. if flying)');
+is('a full stop read as a comma after a name', repairMisreads('Dreadful Glare, Wisdom Saving Throw: DC 17'),
+  'Dreadful Glare. Wisdom Saving Throw: DC 17');
+
+console.log('\n--- and what the reader puts right itself ---');
+const slips = parseStatBlock([
+  'Lich', 'Medlum Undead, Lawfi Evil', 'Armor Class 20', 'Hit Points 315 (42d8 + 126)', 'Speed 30 ft.',
+  'STR DEX CON INT WIS CHA', '11 (+0) 16 (+3) 16 (+3) 21 (+5) 14 (+2) 16 (+3)', 'Challenge 21 (33,000 XP)',
+  'Spider Climb. The lich can climb difficult surfaces, including along ceilings.',
+  'Legendary Resistance (3/Day, or 4/Day in Lair). If the lich fails a saving throw, it can choose',
+  'to succeed instead.',
+  'ACTIONS',
+  'Muitiattack. The lich makes three Paralyzing Touch attacks against one or two creatures,',
+  'Paralyzing Touch. Melee Attack Roll: +12, reach 5 ft. Hit: 15 (3d6 + 5) Cold damage.',
+].join('\n')).block;
+is('an entry after a full stop read as a comma', slips.entries.action[1]?.name, 'Paralyzing Touch');
+const kept = parseStatBlock([
+  'Mind Flayer', 'Medium Aberration, Lawful Evil', 'Armor Class 15', 'Hit Points 71 (13d8 + 13)', 'Speed 30 ft.',
+  'STR DEX CON INT WIS CHA', '11 (+0) 12 (+1) 12 (+1) 19 (+4) 17 (+3) 17 (+3)', 'Challenge 7 (2,900 XP)',
+  'Degeneration. Each creature that starts its turn within 10 feet of the flayer loses 5 hit points.',
+  'Bounce. The flayer leaps 20 feet.',
+  'Spelicasting. The flayer casts Detect Thoughts.',
+  'ACTIONS',
+  'Muitiattack. The flayer makes two Tentacles attacks.',
+  'Tentacles. Melee Attack Roll: +7, reach 5 ft. Hit: 15 (2d10 + 4) Psychic damage.',
+  'Ice Wall. The flayer raises a wall of ice.',
+].join('\n')).block;
+is('an l read as an i is put back, and a real name a letter from a common one stays',
+  [...kept.entries.trait, ...kept.entries.action].map((e) => e.name).join(', '),
+  'Degeneration, Bounce, Spellcasting, Multiattack, Tentacles, Ice Wall');
+is('a name with a long bracket is still a name',
+  slips.entries.trait.map((e) => e.name).join(', '), 'Spider Climb, Legendary Resistance (3/Day, or 4/Day in Lair)');
+is('size, type and alignment a letter or two out', S.metaText(slips), 'Medium Undead, Lawful Evil');
+is('hit points that lost a digit come back from their dice',
+  parseStatBlock(BREW.replace('114 (12d8 + 60)', '14 (12d8 + 60)')).block.hpValue, 114);
+is('- and a typed total that disagrees is only flagged', wrongHp.block.hpValue, 141);
 
 
 console.log('\n--- the terser house style, as recognition gives it back ---');
@@ -877,6 +1040,457 @@ is('- which is three, so the vibe check counts them',
   }).next.traits['damageResistance']), true);
 is('the entry under the headers is still an entry, not a continuation',
   wrapped.block.entries.trait[0]?.name, 'Bonded Mount');
+
+console.log('\n--- one creature, in every layout people share ---');
+const hound = (top: readonly string[], under: readonly string[] = []) => parseStatBlock([
+  ...top, ...under, 'Keen Smell. The hound has advantage on checks that rely on smell.', 'ACTIONS',
+  'Bite. Melee Attack Roll: +5, reach 5 ft. Hit: 7 (1d8 + 3) Piercing damage.',
+].join('\n'));
+type Reading = ReturnType<typeof hound>;
+const scoresOf = ({ block }: Reading): string => ABILITIES.map((a) => block.abilities[a]).join(' ');
+const crOf = ({ report }: Reading): string | undefined =>
+  report.took.find((line) => line.startsWith('The block says CR'))?.slice(15);
+const traitsOf = ({ block }: Reading): string => block.entries.trait.map(({ name }) => name).join(', ');
+/* Everything that was read, and what was said about it. */
+const seen = (r: Reading): string => {
+  const { block: b } = r;
+  const { walk, burrow, climb, fly, swim, hover } = b.speeds;
+  return [
+    b.name, S.metaText(b), `AC ${b.acValue}`, `HP ${b.hpValue}`,
+    `${[walk, burrow, climb, fly, swim].join('/')}${hover ? ' hover' : ''}`, scoresOf(r), b.saves,
+    Object.entries(b.skills), b.initiative, b.vulnerabilities, b.resistances, b.damageImmunities,
+    b.conditionImmunities, Object.values(b.senses), b.languages, crOf(r), `+${b.proficiencyBonus}`,
+    traitsOf(r), b.entries.action.map(({ name }) => name), r.report.unsure,
+  ].join(' | ').toLowerCase();
+};
+const HOUND = 'ash hound | medium fiend, neutral evil | ac 15 | hp 45 | 40/0/0/60/0 hover | 16 14 15 6 12 8 '
+  + '| dex | perception,proficient | none | cold | necrotic | fire,poison | charmed,poisoned '
+  + '| 60,0,0,0,false | infernal | cr 3 | +2 | keen smell | bite | ';
+
+const TITLE = ['Ash Hound', 'Medium Fiend, Neutral Evil'];
+const MODERN = [...TITLE, 'AC 15 Initiative +2 (12)', 'HP 45 (7d8 + 14)', 'Speed 40 ft., Fly 60 ft. (hover)'];
+const GRID = [
+  'STR 16 +3 +3 DEX 14 +2 +4 CON 15 +2 +2',
+  'INT 6 \u22122 \u22122 WIS 12 +1 +1 CHA 8 \u22121 \u22121',
+];
+const LISTS = [
+  'Skills Perception +3', 'Vulnerabilities Cold', 'Resistances Necrotic',
+  'Immunities Fire, Poison; Charmed, Poisoned', 'Senses Darkvision 60 ft.; Passive Perception 13',
+  'Languages Infernal',
+];
+const RATED = [...LISTS, 'CR 3 (XP 700; PB +2)'];
+const CLASSIC = [
+  ...TITLE, 'Armor Class 15 (natural armor)', 'Hit Points 45 (7d8 + 14)', 'Speed 40 ft., fly 60 ft. (hover)',
+];
+const NAMES = 'STR DEX CON INT WIS CHA';
+const BRACKETS = [NAMES, '16 (+3) 14 (+2) 15 (+2) 6 (\u22122) 12 (+1) 8 (\u22121)'];
+const DEFENCES = [
+  'Skills Perception +3', 'Damage Vulnerabilities cold', 'Damage Resistances necrotic',
+  'Damage Immunities fire, poison', 'Condition Immunities charmed, poisoned',
+  'Senses darkvision 60 ft., passive Perception 13', 'Languages Infernal',
+];
+const OLD_RATING = ['Challenge 3 (700 XP)', 'Proficiency Bonus +2'];
+const REST = ['Saving Throws Dex +4', ...DEFENCES, ...OLD_RATING];
+
+for (const [layout, top] of Object.entries({
+  'the 2024 grid': [...MODERN, 'MOD SAVE MOD SAVE MOD SAVE', ...GRID, ...RATED],
+  'two tables side by side': [
+    ...MODERN, 'MOD SAVE MOD SAVE', 'STR 16 +3 +3 INT 6 -2 -2', 'DEX 14 +2 +4 WIS 12 +1 +1',
+    'CON 15 +2 +2 CHA 8 -1 -1', ...RATED,
+  ],
+  'a table copied with nothing between its cells': [
+    ...MODERN, 'Str16+3+3Dex14+2+4Con15+2+2', 'Int6-2-2Wis12+1+1Cha8-1-1', ...RATED,
+  ],
+  'a table read down its columns': [
+    ...MODERN, 'STR', 'INT', '16', '6', '+3', '-2', '+3', '-2', 'DEX', 'WIS', '14', '12', '+2', '+1',
+    '+4', '+1', 'CON', 'CHA', '15', '8', '+2', '-1', '+2', '-1', ...RATED,
+  ],
+  'the 5etools pop-up': [
+    ...TITLE, 'Armor Class Hit Points Speed Challenge PB', '15 (natural armor) 45 (7d8 + 14) 40 ft., fly 60',
+    'ft. (hover) 3 (700 XP) +2', ...BRACKETS, 'Saving Throws Dex +4', 'Skills Perception +3',
+    'Damage Vuln. cold', 'Damage Res. necrotic', 'Damage Imm. fire, poison',
+    'Condition Imm. charmed, poisoned', 'Senses darkvision 60 ft., passive Perception 13', 'Languages Infernal',
+  ],
+  'the newer pop-up, with its bonus inside the rating': [
+    ...TITLE, 'AC Init. HP Speed CR', '15 +2 (12) 45 (7d8 + 14) 40 ft., fly 60', 'ft. (hover) 3 (XP 700; PB +2)',
+    ...GRID, 'Skills Perception +3', 'Vuln. Cold', 'Res. Necrotic', 'Imm. Fire, Poison; Charmed, Poisoned',
+    'Senses Darkvision 60 ft.', 'Languages Infernal',
+  ],
+  'Roll20, which lists all six saves': [
+    ...CLASSIC, ...BRACKETS, 'Saving Throws Str +3, Dex +4, Con +2, Int -2, Wis +1, Cha -1', ...DEFENCES,
+    ...OLD_RATING,
+  ],
+  'Flee, Mortals!': [
+    'Ash Hound CR 3 Brute', 'Medium Fiend, Neutral Evil 700 XP', ...CLASSIC.slice(2), ...BRACKETS,
+    'Saving Throws Dex +4', ...DEFENCES, 'Proficiency Bonus +2',
+  ],
+  'Level Up, a rating in the title and a word before the size': [
+    'ASH HOUND CHALLENGE 3', 'LEGENDARY MEDIUM FIEND, NEUTRAL EVIL 700 XP', 'AC 15',
+    'HP 45 (7d8+14; bloodied 22)', 'Speed 40 ft., fly 60 ft. (hover)', ...BRACKETS,
+    'Proficiency +2; Maneuver DC 13', 'Saving Throws Dex +4', ...DEFENCES,
+  ],
+  'a chat answer': [
+    ...TITLE, 'Armor Class: 15', 'Hit Points: 45 (7d8 + 14)', 'Speed: 40 ft., fly 60 ft. (hover)',
+    ...BRACKETS, ...['Saving Throw Proficiencies Dexterity', ...DEFENCES].map((line) =>
+      line.replace(/^(.*?(?:s|ies)) (?=[a-zDPI])/, '$1: ')), 'Challenge Rating: 3 (700 XP)', 'PB: +2',
+  ],
+})) is(layout, seen(hound(top)), HOUND);
+
+console.log('\n--- and in shapes that homebrew has ---');
+/* The classic block with its table, or the lines that start with some word, printed another way. */
+const withTable = (...table: string[]) => hound([...CLASSIC, ...table, ...REST]);
+const change = (from: string, ...to: string[]) =>
+  hound([...CLASSIC, ...BRACKETS, ...REST].flatMap((line) => (line.startsWith(from) ? to : [line])));
+for (const [shape, reading] of Object.entries({
+  'a row each for scores, modifiers and saves': withTable(
+    '| | STR | DEX | CON | INT | WIS | CHA |', '|:-:|:-:|:-:|:-:|:-:|:-:|:-:|',
+    '| Score | 16 | 14 | 15 | 6 | 12 | 8 |', '| Modifier | +3 | +2 | +2 | -2 | +1 | -1 |',
+    '| Save | +3 | +4 | +2 | -2 | +1 | -1 |',
+  ),
+  'a column each, with full names': withTable(
+    'Ability Score Mod Save', 'Strength 16 +3 +3', 'Dexterity 14 +2 +4', 'Constitution 15 +2 +2',
+    'Intelligence 6 -2 -2', 'Wisdom 12 +1 +1', 'Charisma 8 -1 -1',
+  ),
+  'colons, and no brackets': withTable('STR: 16 +3 DEX: 14 +2 CON: 15 +2', 'INT: 6 -2 WIS: 12 +1 CHA: 8 -1'),
+  slashes: withTable('STR 16/+3 DEX 14/+2 CON 15/+2 INT 6/-2 WIS 12/+1 CHA 8/-1'),
+  'slashes between the names too': withTable(NAMES.replace(/ /g, '/'), '16/14/15/6/12/8'),
+  'square brackets': withTable(NAMES, '16 [+3] 14 [+2] 15 [+2] 6 [-2] 12 [+1] 8 [-1]'),
+  'full names over the scores': withTable(
+    'Strength Dexterity Constitution Intelligence Wisdom Charisma', BRACKETS[1]!),
+  'a word in front': withTable('Abilities: STR 16, DEX 14, CON 15, INT 6, WIS 12, CHA 8'),
+  'an equals sign': withTable('STR = 16 DEX = 14 CON = 15 INT = 6 WIS = 12 CHA = 8'),
+  'short names with full stops': withTable('Str. 16 (+3) Dex. 14 (+2) Con. 15 (+2)',
+    'Int. 6 (-2) Wis. 12 (+1) Cha. 8 (-1)'),
+  'the modifier first': withTable('STR +3 (16) DEX +2 (14) CON +2 (15) INT -2 (6) WIS +1 (12) CHA -1 (8)'),
+  '- with a cell that wrapped': withTable('STR +3 (16) DEX +2 (14) CON +2',
+    '(15) INT -2 (6) WIS +1 (12) CHA -1 (8)'),
+  'the number first': withTable('16 STR, 14 DEX, 15 CON, 6 INT, 12 WIS, 8 CHA'),
+  '- with a cell that wrapped, too': withTable('16 (+3) STR, 14 (+2) DEX, 15 (+2) CON, 6',
+    '(-2) INT, 12 (+1) WIS, 8 (-1) CHA'),
+  'a row that wrapped inside a cell': withTable(NAMES, '16 (+3) 14 (+2) 15', '(+2) 6 (-2) 12 (+1) 8 (-1)'),
+  'a name that wrapped off its number': withTable('STR 16 (+3), DEX 14 (+2), CON:',
+    '15 (+2), INT 6 (-2), WIS 12 (+1), CHA 8 (-1)'),
+  'the saves above the table': hound([...CLASSIC, 'Saving Throws Dex +4', ...BRACKETS, ...REST.slice(1)]),
+  'the table straight under the type': hound([...TITLE, ...GRID, ...MODERN.slice(2), ...RATED]),
+  '- one to a line': withTable('16 STR', '14 DEX', '15 CON', '6 INT', '12 WIS', '8 CHA'),
+  'labels over their values': hound([...TITLE, '| Speed | HP | AC |', '|:-:|:-:|:-:|',
+    '| 40 ft., fly 60 ft. (hover) | 45 | 15 |', ...BRACKETS, ...REST]),
+  '- on the line of the type': hound(['Ash Hound', `${TITLE[1]} AC HP Speed`, '15 45 40 ft., fly 60 ft. (hover)',
+    ...BRACKETS, ...REST]),
+  'AC = 15': change('Armor', 'AC = 15'),
+  'Armor Class (AC) - 15': change('Armor', 'Armor Class (AC) - 15'),
+  'another armor class under it': change('Armor', CLASSIC[2]!, 'Armor Class 18 while it burrows'),
+  Health: change('Hit', 'Health 45'),
+  'Health with a colon': change('Hit', 'Health: 45'),
+  Hitpoints: change('Hit', 'Hitpoints 45'),
+  'the dice first': change('Hit', 'HP: 7d8 + 14 (45)'),
+  Movement: change('Speed', 'Movement 40 ft., fly 60 ft. (hover)'),
+  Spd: change('Speed', 'Spd 40 ft., fly 60 ft. (hover)'),
+  'a speed on a line of its own': change('Speed', 'Speed 40 ft.', 'Fly 60 ft. (hover)'),
+  'a save with a colon': change('Saving', 'Saves: Dex: +4'),
+  'a save in brackets': change('Saving', 'Saving Throws Dex (+4)'),
+  'a save after its number': change('Saving', 'Saving Throws +4 Dex'),
+  'a save without its plus': change('Saving', 'Saving Throws Dex 4'),
+  'a save without its number': change('Saving', 'Saving Throws Dexterity'),
+  'a save with the bonus in words': change('Saving', 'Saving Throws Dex +2 plus PB'),
+  'a skill, in the singular': change('Skills', 'Skill: Perception (+3)'),
+  'a skill without its number': change('Skills', 'Skills Perception'),
+  'a skill behind its ability': change('Skills', 'Skills: Wisdom (Perception) +3'),
+  'a vulnerability': change('Damage V', 'Damage Vulnerability cold'),
+  'a resistance': change('Damage R', 'Damage Resistance necrotic'),
+  'resistant to': change('Damage R', 'Resistant to necrotic'),
+  'an immunity': change('Damage I', 'Damage Immunity fire, poison'),
+  'a condition immunity': change('Condition', 'Cond. Immunity charmed, poisoned'),
+  'a language': change('Languages', 'Language: Infernal'),
+  'senses in another order': change('Senses', 'Senses passive Perception 13, darkvision 60 ft.'),
+  'everything in small letters': hound([...CLASSIC, 'Abilities', ...BRACKETS, ...REST]
+    .map((line) => line.toLowerCase())),
+  'the rating under the name': hound(['Ash Hound', 'CR 3', TITLE[1]!, ...CLASSIC.slice(2), ...BRACKETS, ...REST]),
+  'the rating beside the type': hound(['Ash Hound', `${TITLE[1]} (CR 3)`, ...CLASSIC.slice(2), ...BRACKETS,
+    ...REST.filter((line) => line !== OLD_RATING[0])]),
+  '- in italics': hound(['Ash Hound', `_${TITLE[1]}_, CR 3`, ...CLASSIC.slice(2), ...BRACKETS,
+    ...REST.filter((line) => line !== OLD_RATING[0])]),
+  'everything in the title': hound(['Ash Hound CR 3 (XP 700; PB +2)', ...CLASSIC.slice(1), ...BRACKETS,
+    ...REST.slice(0, -2)]),
+  'a label in front of the type': hound(['Ash Hound', `Type: Legendary ${TITLE[1]}`, ...CLASSIC.slice(2),
+    ...BRACKETS, ...REST]),
+  'the name in front of the type': hound([TITLE.join(' '), ...CLASSIC.slice(2), ...BRACKETS, ...REST]),
+  'a heading over the traits': hound([...CLASSIC, ...BRACKETS, ...REST], ['Features']),
+  'the type under the armor class': hound(['Ash Hound', CLASSIC[2]!, TITLE[1]!, ...CLASSIC.slice(3),
+    ...BRACKETS, ...REST]),
+})) is(shape, seen(reading), HOUND);
+
+/* The same, with one thing in it read another way. */
+const but = (from: string, to: string): string => HOUND.replace(from, to.toLowerCase());
+const SAVED = '| dex |';
+for (const [shape, reading, expected] of [
+  ['a list that says there are none', change('Damage V', 'Vulnerabilities none'), but('cold', '')],
+  ['resistances in words', change('Damage R', 'Resistances damage from spells; nonmagical slashing'),
+    but('necrotic', 'damage from spells,nonmagical slashing')],
+  ['- in others, and wrapped', change('Damage R', 'Damage Resistances silvered weapons and slashing',
+    'from nonmagical attacks'), but('necrotic', 'silvered weapons and slashing from nonmagical attacks')],
+  ['a list that lost its comma', change('Languages', 'Languages Common,', 'Infernal'),
+    but('infernal', 'common,infernal')],
+  ['a list where a bar stood', change('Condition', 'Condition Immunities charmed | prone'),
+    but('charmed,poisoned', 'charmed,prone')],
+  ['a dash, and a line after it', change('Languages', 'Languages \u2013', 'Nobody knows what it hears'),
+    but('infernal', '')],
+  ['two saves by name, wrapped after the "and"', change('Saving', 'Saving Throws Con and', 'Dex'),
+    but(SAVED, '| dex,con |')],
+  ['three saves, wrapped before a number', change('Saving', 'Saving Throws Str +5, Dex', '+4, Con +4'),
+    but(SAVED, '| str,dex,con |')],
+  ['two saves, wrapped after a number', change('Saving', 'Saving Throws +4 Dex, +5', 'Str'),
+    but(SAVED, '| str,dex |')],
+  ['a list of saves beside a table that has them', hound([...MODERN, ...GRID, 'Saving Throws Con +4', ...RATED]),
+    but(SAVED, '| con |')],
+  ['modifiers alone, for the lower score', withTable(NAMES, '+3 +2 +2 -2 +1 -5'),
+    but('16 14 15 6 12 8', '16 14 14 6 12 1') + 'the scores come from their modifiers, as the lower of the two '
+    + 'that fit: str 16, dex 14, con 14, int 6, wis 12, cha 1'],
+  ['a label in front of the type, and no name', hound([`Type: ${TITLE[1]}`, ...CLASSIC.slice(2), ...BRACKETS,
+    ...REST]), but('ash hound', 'monster')],
+  ['a type of its own, under a rating', hound(['Ash Hound CR 3', 'Medium spirit, neutral evil',
+    ...CLASSIC.slice(2), ...BRACKETS, ...REST]), but('fiend', 'humanoid')],
+  ['a bonus that is no bonus', change('Proficiency', 'Proficiency Bonus +43'),
+    `${HOUND}proficiency bonus not stated; cr 3 implies +2`],
+] as const) is(shape, seen(reading), expected);
+for (const [when, ...table] of [
+  ['when its modifier says so', 'STR 34 +12 DEX 14 +2 CON 15 +2', 'INT 6 -2 WIS 12 +1 CHA 8 -1'],
+  ['in a table without modifiers', 'STR 34 DEX 14 CON 15 INT 6 WIS 12 CHA 8'],
+  ['under its name there, too', NAMES, '34 14 15 6 12 8'],
+]) is(`a Strength of 34 stands ${when}`, scoresOf(withTable(...table)), '34 14 15 6 12 8');
+const mighty = hound([...MODERN, 'STR 16 +3 +3 DEX 14 +2 +12 CON 15 +2 +2', GRID[1]!, 'CR 33 (XP 215,000; PB +10)']);
+is('and so does a proficiency of +10, past CR 30',
+  `${crOf(mighty)}, +${mighty.block.proficiencyBonus}, ${mighty.block.saves}`, 'CR 33, +10, dex');
+is('a row that is a score short is not dealt out',
+  scoresOf(withTable(NAMES, '16 14 6 12 8', '+3 +2 +2 -2 +1 -1')), '16 14 14 6 12 8');
+is('a name that lost its number does not take the next', scoresOf(withTable('STR DEX 14 CON 15',
+  'INT 6 WIS 12 CHA 8')), '10 14 15 6 12 8');
+
+console.log('\n--- what is not a field ---');
+const among = (at: number, ...lines: string[]) => hound([...MODERN, ...GRID, ...RATED].flatMap((line, i) =>
+  (i === at ? [...lines, line] : [line])));
+for (const [what, reading] of Object.entries({
+  'a rating in a sentence under the name': among(1, 'A stronger version of the CR 1 death dog.'),
+  'an armor class in one': among(1, 'Its hide turns blades like plate (AC 18).'),
+  'three in one that wrapped': among(1, 'Old hands say its hide is as good as plate (AC 18), that', 'no blade finds '
+    + 'armor class 18 easy, and that it is', 'a match for any CR 9 foe that comes down', 'the road at night.'),
+  'a size in one': among(1, 'Larger than any wolf, it hunts', 'alone.', 'A fiendish beast as big as a large horse.'),
+  'a sentence that wrapped onto a label': among(2, 'A hound of living cinders, and a worthy',
+    'challenge to any party.'),
+  'one that has a list\u2019s label in it': among(1, 'Its bite is quick, its', 'languages fewer, and duller.'),
+  'a sentence that opens with one': among(4, 'Speed is its best weapon.'),
+  'an encounter over the name': among(0, 'CR 1-2: one ash hound'),
+  'an encounter under it': among(1, 'CR 1\u20132: one ash hound', 'CR 3-4: two ash hounds and a handler.'),
+  'temporary hit points': change('Hit', 'Temp HP 10', CLASSIC[3]!),
+  'a touch armor class': change('Armor', 'Touch AC 12', CLASSIC[2]!),
+  'a rating mentioned in another field': change('Languages', 'Languages Infernal',
+    'Its allies have CR 9 or more.'),
+  'a heading of two labels': change('Saving', 'SAVES AND SENSES', 'Saving Throws Dex +4'),
+  '- with neither under it': among(12, 'SAVES AND SENSES'),
+  'a heading of one, with another under it': change('Speed', 'MOVEMENT', 'General',
+    'Speed 40 ft., fly 60 ft. (hover)'),
+  'a heading among the lines': among(5, 'ABILITIES'),
+})) is(what, seen(reading), HOUND);
+is('one shaped like a trait is left out, and that is said', seen(among(9, 'Beware the hound. It never sleeps.')),
+  `${HOUND}left out from among the first lines: "beware the hound. it never sleeps.\u2026"`);
+for (const sentence of ['It never sleeps. It never stops.',
+  'Miners who saw it once never went back. They sealed the mine.']) {
+  is(`"${sentence}" is no trait below them either`, seen(hound([...MODERN, ...GRID, ...RATED], [sentence])),
+    `${HOUND}1 paragraph had no name in front and could not be filed`);
+}
+is('one right above the table is left out too', scoresOf(hound([...CLASSIC, 'Beware the hound. It never sleeps.',
+  ...BRACKETS])), '16 14 15 6 12 8');
+for (const attack of ['Jab +5 (1d6+3)', 'Charge +5, Constrict +5']) {
+  is(`"${attack}" right under the table is no row of it`, hound([...CLASSIC, ...BRACKETS], [attack])
+    .report.unsure[0], '1 paragraph had no name in front and could not be filed');
+}
+is('nor is a line that belongs to nothing part of the rating', parseStatBlock([...CLASSIC, ...BRACKETS,
+  'Challenge 3 (700 XP) Proficiency Bonus +2', 'Damage Threshold 10', 'Keen Smell. The hound smells well.',
+].join('\n')).report.unsure[0], '1 paragraph had no name in front and could not be filed');
+is('a sentence after a long list is not part of it', hound([...CLASSIC, ...BRACKETS,
+  'Condition Immunities blinded, charmed, deafened, frightened, poisoned',
+  'Nobody agrees on its armor class, its challenge rating', 'or its hide, but everybody runs.'])
+  .block.conditionImmunities.join(), 'blinded,charmed,deafened,frightened,poisoned');
+is('a list of none ends where the next label starts',
+  change('Condition', 'Condition Immunities: none; Senses: tremorsense 30 ft.').block.senses.tremorsense, 30);
+for (const [first, ...more] of [['Languages The languages it knew'], ['languages one other language'],
+  ['Languages The', 'languages it knew']]) {
+  is(`"${[first, ...more].join(' / ')}" has one label`, change('Languages', first!, ...more).block.languages.join(),
+    [first, ...more].join(' ').slice(10));
+}
+for (const next of ['ABILITY SCORES', 'Vulnerabilities none']) {
+  is(`"${next}" is no language, under a long line of them`, hound([...CLASSIC, 'Languages Common, Draconic, '
+    + 'Infernal, all of the tongues of the dead', next, ...BRACKETS]).block.languages.at(-1),
+  'all of the tongues of the dead');
+}
+is('a name split at the end of a long line is one name', Object.keys(change('Skills', 'Skills Acrobatics +5, '
+  + 'Athletics +6, Perception +3, Stealth +5, Animal', 'Handling +3').block.skills).at(-1), 'animalHandling');
+is('nor does a line of ten thousand labels do harm',
+  seen(hound([...CLASSIC, 'AC HP '.repeat(10_000), ...BRACKETS, ...REST])), HOUND);
+for (const name of ['The Gear King', 'Speed Demon', 'Challenge Seeker']) {
+  is(`${name} is a name`, hound([name, ...MODERN.slice(1), ...GRID, ...RATED]).block.name, name);
+}
+is('a title\u2019s book and page are no part of it',
+  hound(['Cat HB p22', ...MODERN.slice(1), ...GRID, ...RATED]).block.name, 'Cat');
+
+/* A trait straight under the languages, which take any word, in a block with no lists of its own. */
+const TERSE = ['Ash Hound CR 3 (XP 700; PB +2)', TITLE[1]!, 'AC 15', 'HP 45 (7d8 + 14)', ...GRID];
+const plainly = seen(hound([...TERSE, 'Languages Infernal']));
+for (const trait of [
+  'Immune to Fear. The hound can\'t be frightened.', 'Resistant to Fire. The hound takes half of it.',
+  'Speed Burst. The hound doubles its speed.', 'Speed 60. Once a day the hound runs that fast.',
+  'Proficiency Surge. The hound adds 2 to its next check.', 'Skills of the Pack. The hound learns fast.',
+  'Languages of the Dead. The hound knows them all.', 'Hit and Run. The hound moves after a hit.',
+  'Strength of Stone. The hound can\'t be moved.', 'Roll with the Punches. The hound takes half.',
+  'Cinder Coat: The hound sheds light for 10 feet.', 'A Thousand Cuts. The hound cuts twice.',
+]) {
+  const name = trait.slice(0, trait.search(/[.:]/));
+  is(`${name} is a trait`, seen(hound([...TERSE, 'Languages Infernal'], [trait])),
+    plainly.replace('keen smell', `${name}, keen smell`.toLowerCase()));
+}
+for (const next of [
+  'Keen Smell. The hound smells well.', 'Deathly Grip The hound holds what', 'Cinder Coat: The hound sheds',
+  'TRAITS',
+]) {
+  is(`"${next}" is no language, even after a comma`,
+    hound([...TERSE, 'Languages Infernal,'], [next]).block.languages.join(), 'Infernal');
+}
+is('nor is a paragraph under them',
+  hound([...TERSE, 'Languages Infernal'], ['', 'Hounds like it hunt in packs', '']).block.languages.join(), 'Infernal');
+const LAIR = ['Legendary Resistance (3/Day, or 4/Day in', 'Lair). If the hound fails a save, it can',
+  'succeed instead.'];
+for (const [where, reading, traits] of [
+  ['under the bonus', parseStatBlock([...TITLE, 'AC 15', ...BRACKETS,
+    'Challenge 3 (700 XP) Proficiency Bonus +2', ...LAIR].join('\n')), ''],
+  ['under the languages', hound([...TERSE, 'Languages Infernal,'], LAIR), ', Keen Smell'],
+  ['under another trait', hound([...TERSE, 'Languages Infernal', 'Ash Step. The hound walks on ash.'], LAIR),
+    ', Keen Smell'],
+] as const) {
+  is(`a name that wrapped inside its bracket ${where} is whole`, traitsOf(reading).replace('Ash Step, ', ''),
+    `Legendary Resistance (3/Day, or 4/Day in Lair)${traits}`);
+}
+is('after a comma a name that is well known opens a trait, and "Prone." does not', traitsOf(hound(
+  [...MODERN, ...GRID, ...RATED], ['Trample. If the target is hit it is pushed away, and it is then,',
+    'Prone. The target can stand up on its turn if nothing holds it down by then,',
+    'Magic Resistance. The hound has advantage on saves.'],
+)), 'Trample, Magic Resistance, Keen Smell');
+
+const two = parseStatBlock([
+  ...MODERN, ...GRID, 'CR 3 (XP 700; PB +2)', 'Shield. It adds 2 to its', 'AC by 2 until its next turn.',
+  'Ember Wolf', '', 'Large Beast, Unaligned', 'Armor Class 13', 'Hit Points 60 (8d10 + 16)', 'Speed 50 ft.',
+  'STR 18 DEX 12 CON 15 INT 3 WIS 12 CHA 7', 'Saving Throws Con +5', 'Damage Immunities acid', 'Challenge 5',
+].join('\n'));
+is('a second block under the first is not read',
+  [scoresOf(two), two.block.saves, two.block.damageImmunities, two.block.entries.trait[0]?.text].join(' | '),
+  '16 14 15 6 12 8 | dex |  | It adds 2 to its AC by 2 until its next turn.');
+is('- and it says so', two.report.unsure[0],
+  'A second stat block starts further down; only the first was read');
+is('- also of one with a type of its own', parseStatBlock([...MODERN, ...GRID, ...RATED, 'Ember Wisp',
+  'Tiny spirit, unaligned', 'AC 11, HP 4, Speed 20 ft.', 'STR 2 DEX 18 CON 10 INT 3 WIS 12 CHA 7'].join('\n'))
+  .report.unsure.join(), 'A second stat block starts further down; only the first was read');
+for (const [name, ...text] of [
+  ['Webs', 'The hound spins a web between two walls. It has', 'AC 10, HP 5, and it burns.'],
+  ['Call of Ash', 'The hound calls a pup with these numbers:', 'AC 12, HP 10, Speed 30 ft.',
+    'It obeys the hound.'],
+]) {
+  is(`${name} in a trait is no second block`, traitsOf(hound([...MODERN, ...GRID, ...RATED],
+    [`${name}. ${text[0]}`, ...text.slice(1)])), `${name}, Keen Smell`);
+}
+is('a trait with two abilities and a bonus in it is no row of the table', traitsOf(hound(
+  [...MODERN, ...GRID, ...RATED],
+  ['Deep Roots. The hound adds its Strength and its Constitution, +5, to checks against being moved.'],
+)), 'Deep Roots, Keen Smell');
+is('nor is one that goes on with a label part of the top', traitsOf(hound(TERSE, [
+  'Set Form. The hound is', 'immune to any spell or effect that would', 'change it.',
+  'Roll a d6. On a 1 it changes.',
+])), 'Set Form, Keen Smell');
+
+is('two of its lines make it a stat block', looksLikeStatBlock('**Armor Class** 15\n**Hit Points** 45'), true);
+
+console.log('\n--- what a picture does to the top, and what is said about it ---');
+is('ones as strokes, a plus read twice, a name told by its place, a 1 as a bracket', seen(hound([
+  ...MODERN, 'S/R 16 +3 +43 DEXx (4 +2 +4 ConI5 +2 +2', '1NT 6 -2 =2 Wisl2 +] +I CUa 8 -1 -1', ...RATED,
+])), HOUND);
+is('strokes in a row of nothing but bonuses', seen(hound([...MODERN, NAMES, '16 14 15 6 12 8',
+  '+3 +2 +2 -2 +l -l', '+3 +4 +2 -2 +l -l', ...RATED])), HOUND);
+is('a save that is far too big is not a proficient one', hound([...MODERN, GRID[0]!,
+  'INT 6 -2 22 WIS 12 +1 +1 CHA 8 -1 -1', ...RATED]).block.saves.join(), 'dex');
+is('a roll under ten is for a bonus that lost its minus', hound([...TITLE, 'AC 15 Initiative 1 (9)',
+  ...MODERN.slice(3), 'STR 16 +3 +3 DEX 8 -1 -1 CON 15 +2 +2', GRID[1]!, ...RATED]).block.initiative, 'none');
+is('a picture that starts among the lists', hound(REST).block.saves.join(), 'dex');
+is('bonuses read as a word cost no score', scoresOf(hound([
+  ...MODERN, 'STR 16 +3 +3 INT 6 -2 -2', 'DEX 14 tami WIS 12 +1 +1', 'CON 15 +2 +2 CHA 8 -1 -1', ...RATED,
+])), '16 14 15 6 12 8');
+is('lines cut short by a narrow column', seen(hound([
+  'Ash Hound', 'Medium Fiend, Neutral', 'Evil', 'AC 15 Initiative', '+2 (12)', 'HP 45 (7d8 +', '14)',
+  'Speed 40 ft., Fly 60', 'ft. (hover)', ...GRID, 'Skills Perception', '+3', 'Vulnerabilities', 'Cold',
+  'Resistances Necrotic', 'Immunities Fire, Poison;', 'Charmed, Poisoned', 'Senses Darkvision 60',
+  'ft.; Passive', 'Perception 13', 'Languages Infernal', 'CR 3 (XP 700; PB', '+2)',
+])), HOUND);
+/* What is said first of a block whose Strength reads like this. */
+const said = (strength: string, rated = RATED): string | undefined => hound([
+  ...MODERN, `STR ${strength} DEX 14 +2 +2 CON 15 +2 +2`, GRID[1]!, ...rated,
+]).report.unsure[0];
+const RATED_14 = [...LISTS, 'CR 14 (XP 11,500; PB +5)'];
+const RATED_17 = [...LISTS, 'CR 17 (XP 18,000; PB +6)'];
+for (const [what, message, strength, rated] of [
+  ['two that agree outvote the third', 'Strength read as 18, but beside +3 it is 16', '18 +3 +3'],
+  ['whichever that is', undefined, '16 +8 +3'],
+  ['with no save to settle it the score stands', 'Strength reads 18, but its modifier is +3', '18 +3 ='],
+  ['a score that lost its 1', 'Strength read as 8, but beside +4 it is 18', '8 +4 +4', RATED_14],
+  ['- with no save to go by', 'Strength read as 8, but beside +4 it is 18', '8 +4 ='],
+  ['a 1 whose twin ran into it', 'Strength read as 1, but beside +0 it is 11', '1 +0 +0'],
+  ['a stroke too many', undefined, '116 +3 +3'],
+  ['fives as letters', undefined, '20 +S +S'],
+  ['pluses as marks, and the score gone', 'Strength read as nothing, but beside +3 it is 16', '#3 *3'],
+  ['minuses as marks, and the score gone', 'Strength read as nothing, but beside -2 it is 6', '=2 =2'],
+  ['a save that lost a digit', 'Str save read as +0, but beside +4 and a proficiency of +6 it is +10',
+    '18 +4 +0', RATED_17],
+  ['a save that fits neither value', 'Str save +9 is neither +3 nor +5; counted as proficient', '16 +3 +9'],
+  ['a save that could not be read', 'Could not read the save of STR; counted as not proficient', '16 +3 S20'],
+  ['a save with the rating\u2019s own bonus', 'Proficiency bonus not stated; CR 9 implies +4', '16 +3 +7',
+    [...LISTS, 'CR 9']],
+  ['experience that says another rating', '700 XP is CR 3, but Challenge reads 5', '16 +3 +3',
+    ['CR 5 (XP 700; PB +2)']],
+  ['experience for a rating that is gone', '700 XP is CR 3, but Challenge reads nothing', '16 +3 +3',
+    ['CR ? (XP 700; PB +2)']],
+  ['nothing at all, when nothing is wrong', undefined, '16 +3 +3'],
+] as [string, string | undefined, string, string[]?][]) is(what, said(strength, rated), message);
+is('experience beside the type, for a rating that is not there',
+  crOf(hound(['Ash Hound', 'Medium Fiend, Neutral Evil 700 XP', ...MODERN.slice(2), ...GRID])), 'CR 3');
+is('the printed rating wins over its experience',
+  crOf(hound([...MODERN, ...GRID, 'CR 5 (XP 700; PB +2)'])), 'CR 5');
+is('a rating with a letter in it, a half, and one past the table', ['CR l/2', 'CR \u00bd', 'CRO', 'Challenge 35']
+  .map((line) => crOf(hound([...MODERN, ...GRID, line]))).join(', '), 'CR 1/2, CR 1/2, CR 0, CR 35');
+for (const [line, saves, message] of [
+  ['Dex +4, Con +2', '| dex |', 'Con save +2 is no more than its modifier; counted as not proficient'],
+  ['Dex +9', '| dex |', 'Dex save +9 is neither +2 nor +4; counted as proficient'],
+  ['Str +5, Cha', '| str |', 'Could not read the Cha save; counted as not proficient'],
+  ['Fortitude +5', '|  |', 'Could not read the saves in "Fortitude +5"'],
+] as const) {
+  is(`"Saving Throws ${line}" is not passed over`, seen(change('Saving', `Saving Throws ${line}`)),
+    but(SAVED, saves) + message.toLowerCase());
+}
+for (const [what, line, hp, message] of [
+  ['hit points that are gone come from their dice', '(7d8 + 14)', 45,
+    'hit points read as nothing, but the hit dice 7d8 + 14 give 45'],
+  ['one a figure off is only questioned', '55 (7d8 + 14)', 55, 'hit points say 55 but 7d8 + 14 averages 45'],
+  ['so is one whose dice are another size\u2019s', '5 (7d10 + 14)', 5,
+    'hit points say 5 but 7d10 + 14 averages 52'],
+  ['or have another Constitution', '3 (7d8 + 7)', 3, 'hit points say 3 but 7d8 + 7 averages 38'],
+] as const) is(what, seen(change('Hit', `Hit Points ${line}`)), but('hp 45', `hp ${hp}`) + message);
+is('a speed that can\u2019t be read is missing', change('Speed', 'Speed EEE').report.missing.join(), 'Speed');
+is('a range is no attack bonus', hound([...MODERN, ...GRID, ...RATED],
+  ['Spit. Ranged Weapon Attack: +5 to hit (80/320), one target.']).report.unsure.length, 0);
+is('a summon keeps its numbers and says the rest', hound([
+  ...TITLE, 'AC 11 + the spell\u2019s level', 'HP 45 + 10 per level', ...GRID, 'CR None (XP 0; PB +2)',
+]).report.unsure.slice(0, 2).join('; '), 'Armor Class is 11 + the spell\u2019s level; only the 11 is kept; '
+  + 'Hit Points is 45 + 10 per level; only the 45 is kept');
+const cutOff = hound([
+  ...MODERN, 'STR 16 +3 +3 INT', 'DEX 14 +2 +4 WIS 12 +1 +1', 'CON 15 +2 +2 CHA 8 -1 -1', ...RATED,
+]);
+is('a name whose numbers are gone costs its own score and no other',
+  `${scoresOf(cutOff)} ${cutOff.report.missing}`, '16 14 15 10 12 8 Intelligence score');
 
 console.log('\n--- three thousand blocks, out and back ---');
 const password = process.env['BESTIARY_PASSWORD'];

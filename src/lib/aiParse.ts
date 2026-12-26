@@ -21,6 +21,7 @@
 
 import { BODY_TAIL, normalize, parseStatBlock } from './parseStatBlock.ts';
 import type { ParseResult } from './parseStatBlock.ts';
+import { withoutLabel } from './topLines.ts';
 import { AI_SECTIONS } from './aiSchema.ts';
 import type { AiEntry, AiExtraction, AiSection } from './aiSchema.ts';
 import type { StatBlock } from './statblock.ts';
@@ -254,11 +255,6 @@ function dropTrailingJunk(body: string): string {
   return junk ? end[1]! : body;
 }
 
-/** The label a model sometimes copies along with the value. */
-const LEADING_LABEL = /^(?:Armor Class|AC|Hit Points|HP|Speed|Spd|Initiative|Saving Throws|Saves|Skills|Damage Vulnerabilities|Vulnerabilities|Damage Resistances|Resistances|Damage Immunities|Condition Immunities|Immunities|Senses|Languages|Challenge|CR|Proficiency Bonus|PB)\b\s*:?\s*/i;
-
-const value = (v: string): string => v.replace(LEADING_LABEL, '').trim();
-
 export interface Layout {
   /** The block, in the layout the built-in reader reads best. */
   text: string;
@@ -337,7 +333,11 @@ export function layOut(x: AiExtraction, original: string): Layout {
   });
 
   const lines: string[] = [];
-  const add = (label: string, v: string) => { if (value(v)) lines.push(`${label} ${value(v)}`); };
+  const add = (label: string, v: string) => {
+    /* A model sometimes copies the label along with the value. */
+    const value = withoutLabel(v);
+    if (value) lines.push(`${label} ${value}`);
+  };
 
   if (x.name) lines.push(x.name);
   if (x.sizeTypeAlignment) lines.push(x.sizeTypeAlignment);

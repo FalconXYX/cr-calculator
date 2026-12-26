@@ -127,6 +127,9 @@ const MIN_WIDTH = 1200;
 const MIN_READ_WIDTH = 1600;
 const MAX_PIXELS = 6_000_000;
 
+/** The pixels of a picture, or of a part of one: red, green, blue and alpha. */
+interface Frame { width: number; height: number; data: Uint8ClampedArray | number[] }
+
 /**
  * Where the page divides into two columns, or nothing if it does not.
  *
@@ -144,9 +147,7 @@ const MAX_PIXELS = 6_000_000;
  * where nothing is written for the full height, which makes it easy to find
  * and hard to mistake for anything else.
  */
-export function gutter(
-  frame: { width: number; height: number; data: Uint8ClampedArray | number[] },
-): { start: number; end: number } | null {
+export function gutter(frame: Frame): { start: number; end: number } | null {
   const { width, height, data } = frame;
   const ink = new Int32Array(width);
   /* Every fourth row. A letter is many rows tall, so nothing is missed, and
@@ -176,7 +177,8 @@ export function gutter(
      gap that is plainly a gutter. */
   const quiet = peak * 0.02;
   const narrowest = Math.max(4, Math.round(width * 0.012));
-  let best: { start: number; end: number } | null = null;
+  const firstLine = linesIn(frame, 0, width)[0] ?? 0;
+  let best: { start: number; end: number; lines: number } | null = null;
   let run = -1;
   for (let x = 0; x <= width; x++) {
     const empty = x < width && ink[x]! <= quiet;
@@ -185,8 +187,18 @@ export function gutter(
       const middle = (run + x) / 2;
       /* Only the middle of the page. The margins are empty too, and they are
          not somewhere to cut. */
-      if (x - run >= narrowest && middle > width * 0.3 && middle < width * 0.7
-        && (!best || x - run > best.end - best.start)) best = { start: run, end: x };
+      if (x - run >= narrowest && middle > width * 0.3 && middle < width * 0.7) {
+        /* A column has six lines or more that start against its edge, or
+           fewer from the top of the page down. The gap inside an ability
+           table can be wider, but only the table's own rows start there. */
+        const lines = linesIn(frame, x, Math.min(width, x + Math.ceil(width * 0.03)));
+        const isColumn = lines.length >= 6 || (lines[0] ?? height) <= firstLine + height * 0.1
+          || (lines.length >= 3 && x - run >= width * 0.025
+            && !isLevel(lines, linesIn(frame, 0, run), width));
+        const isBetter = !best || lines.length > best.lines
+          || (lines.length === best.lines && x - run > best.end - best.start);
+        if (isColumn && isBetter) best = { start: run, end: x, lines: lines.length };
+      }
       run = -1;
     }
   }
@@ -235,9 +247,7 @@ const MINOR_INK = 0.08;
  * once a page has proved it is in columns do the later cuts look further out,
  * which is what finds a third column and a sidebar.
  */
-export function gutters(
-  frame: { width: number; height: number; data: Uint8ClampedArray | number[] },
-): { start: number; end: number }[] {
+export function gutters(frame: Frame): { start: number; end: number }[] {
   const first = gutter(frame);
   if (!first) return [];
   const cuts = [first];
@@ -255,7 +265,11 @@ export function gutters(
       if (to - from < frame.width * 0.2) continue;
       const piece = slice(frame, from, to);
       const found = gutter(piece);
-      if (found) added = { start: from + found.start, end: from + found.end };
+      /* A short column has word gaps that line up from top to bottom, and cutting at one splits a line in two. */
+      if (found && linesIn(frame, from, from + found.start).length >= 6
+        && linesIn(frame, from + found.end, to).length >= 6) {
+        added = { start: from + found.start, end: from + found.end };
+      }
     }
     if (!added) break;
     cuts.push(added);
@@ -264,10 +278,7 @@ export function gutters(
 }
 
 /** One vertical strip of a frame, as its own frame. */
-function slice(
-  frame: { width: number; height: number; data: Uint8ClampedArray | number[] },
-  from: number, to: number,
-): { width: number; height: number; data: number[] } {
+function slice(frame: Frame, from: number, to: number): Frame {
   const width = to - from;
   const data = new Array<number>(width * frame.height * 4);
   for (let y = 0; y < frame.height; y++) {
@@ -281,6 +292,258 @@ function slice(
     }
   }
   return { width, height: frame.height, data };
+}
+
+/** Whether every line on the right stands beside one on the left, as the rows of a table do. */
+const isLevel = (right: readonly number[], left: readonly number[], width: number): boolean =>
+  right.every((y) => left.some((other) => Math.abs(other - y) <= width * 0.004));
+
+/** Where each line of text in one vertical strip starts: runs of rows with ink, three or more tall. */
+function linesIn(frame: Frame, from: number, to: number): number[] {
+  const { width, height, data } = frame;
+  const lines: number[] = [];
+  let run = 0;
+  for (let y = 0; y <= height; y++) {
+    let ink = false;
+    for (let x = from; y < height && x < to && !ink; x++) {
+      const i = (y * width + x) * 4;
+      ink = (data[i]! + data[i + 1]! + data[i + 2]!) / 3 < 160;
+    }
+    if (ink) run++;
+    else { if (run >= 3) lines.push(y - run); run = 0; }
+  }
+  return lines;
+}
+
+type Colour = readonly [red: number, green: number, blue: number];
+
+/** How far apart two colours are, by the channel that differs most. */
+const distance = (a: Colour, b: Colour): number =>
+  Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+
+/** How bright a colour looks. */
+const brightness = (red: number, green: number, blue: number): number =>
+  0.299 * red + 0.587 * green + 0.114 * blue;
+
+/** Whether a colour so far from the paper's looks light, though one channel is far off: yellow on white. */
+function isMarker(red: number, green: number, blue: number): boolean {
+  const furthest = Math.max(Math.abs(red), Math.abs(green), Math.abs(blue));
+  return furthest > 60 && Math.abs(brightness(red, green, blue)) < Math.min(100, 0.65 * furthest);
+}
+
+/** Whether a highlighter was used on a page. A JPEG has specks of such colours, but no flat patch of one. */
+function hasMarker([red, green, blue]: Colour, { width, data }: Frame): boolean {
+  const isFlat = (i: number): boolean => [-8, 8, -8 * width, 8 * width].every((step) =>
+    [i, i + 1, i + 2].every((at) => Math.abs((data[at + step] ?? 0) - data[at]!) <= 8));
+  let flat = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (isMarker(data[i]! - red, data[i + 1]! - green, data[i + 2]! - blue) && isFlat(i)) flat += 1;
+  }
+  return flat > data.length / 40_000;
+}
+
+/** The commonest colour in every so many pixels of a picture, which is the paper. */
+function paper(data: Uint8ClampedArray | number[], step = 37): Colour {
+  const counts = new Map<number, number>();
+  for (let i = 0; i < data.length; i += 4 * step) {
+    const key = ((data[i]! >> 3) << 10) | ((data[i + 1]! >> 3) << 5) | (data[i + 2]! >> 3);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  let key = 0;
+  let most = 0;
+  for (const [k, n] of counts) if (n > most) { most = n; key = k; }
+  return [((key >> 10) & 31) * 8 + 4, ((key >> 5) & 31) * 8 + 4, (key & 31) * 8 + 4];
+}
+
+/** A part of a picture. Its right and bottom edges are just outside it. */
+interface Box { left: number; right: number; top: number; bottom: number }
+
+/** A picture being cleaned: whether it is highlighted, which pixels are ink, and the grey of each. */
+interface Page { width: number; height: number; isMarked: boolean; ink: Uint8Array; grey: Uint8ClampedArray }
+
+/** Works out the ink and the greys of one part, against the colour it is printed on. */
+function readAgainst(colour: Colour, { data }: Frame, page: Page, box: Box): void {
+  for (let y = box.top; y < box.bottom; y++) {
+    for (let at = y * page.width + box.left; at < y * page.width + box.right; at++) {
+      const i = at * 4;
+      const red = data[i]! - colour[0];
+      const green = data[i + 1]! - colour[1];
+      const blue = data[i + 2]! - colour[2];
+      page.ink[at] = Math.abs(red) + Math.abs(green) + Math.abs(blue) > 90 ? 1 : 0;
+      /* Taken for how bright it looks, a highlighter stays light around its writing. */
+      const contrast = page.isMarked && isMarker(red, green, blue)
+        ? Math.abs(brightness(red, green, blue))
+        : Math.max(Math.abs(red), Math.abs(green), Math.abs(blue));
+      page.grey[at] = 255 - Math.min(255, Math.round((255 * contrast) / 200));
+    }
+  }
+}
+
+/** Ink without a break along one row of pixels. */
+interface Run { y: number; from: number; to: number }
+
+function* runsOfInk({ width, height, ink }: Page, shortest: number): Generator<Run> {
+  for (let y = 0; y < height; y++) {
+    let length = 0;
+    for (let x = 0; x <= width; x++) {
+      if (x < width && ink[y * width + x]) { length++; continue; }
+      if (length >= shortest) yield { y, from: x - length, to: x };
+      length = 0;
+    }
+  }
+}
+
+/** Whether the strip around a run is more of the same. Around a divider it is paper. */
+function isShaded({ width, height, ink }: Page, { y, from, to }: Run, reach: number): boolean {
+  let inked = 0;
+  let seen = 0;
+  for (let row = Math.max(0, y - reach); row <= Math.min(height - 1, y + reach); row += 2) {
+    for (let x = from; x < to; x += Math.ceil((to - from) / 32)) {
+      seen++;
+      inked += ink[row * width + x]!;
+    }
+  }
+  return inked >= seen * 0.7;
+}
+
+const colourAt = ({ width, data }: Frame, x: number, y: number): Colour => {
+  const at = (y * width + x) * 4;
+  return [data[at]!, data[at + 1]!, data[at + 2]!];
+};
+
+/**
+ * Whether a run is one more row of a box above it.
+ *
+ * White writing breaks a dark bar's rows, so its next whole one may be a line
+ * of text further down. At one edge or the other its colour goes on between
+ * them. Under a stripe there is paper, or another bar.
+ */
+function goesOnFrom(frame: Frame, { left, right, bottom }: Box, { y, from, to }: Run): boolean {
+  const start = Math.max(left, from);
+  const end = Math.min(right, to);
+  if (y - bottom > frame.width * 0.06 || end - start <= (to - from) / 2) return false;
+  return [start + 2, end - 3].some((x) => {
+    const colour = colourAt(frame, x, bottom - 1);
+    for (let row = bottom; row <= y; row++) if (distance(colourAt(frame, x, row), colour) > 32) return false;
+    return true;
+  });
+}
+
+/** Shaded runs put together into the title bars and cells they are the rows of. */
+function shadedBoxes(frame: Frame, page: Page, shortest: number, reach: number): Box[] {
+  const boxes: Box[] = [];
+  for (const run of runsOfInk(page, shortest)) {
+    if (!isShaded(page, run, reach)) continue;
+    const { y, from, to } = run;
+    const box = boxes.find((above) => goesOnFrom(frame, above, run));
+    if (box) {
+      box.left = Math.min(box.left, from);
+      box.right = Math.max(box.right, to);
+      box.bottom = y + 1;
+    } else boxes.push({ left: from, right: to, top: y, bottom: y + 1 });
+  }
+  return boxes;
+}
+
+/** The main colour of a box, and how much of the box it fills. */
+function fillOf({ width, data }: Frame, box: Box): { colour: Colour; share: number } {
+  const sample: number[] = [];
+  for (let y = box.top; y < box.bottom; y += 2) {
+    for (let x = box.left; x < box.right; x += 3) {
+      const at = (y * width + x) * 4;
+      sample.push(data[at]!, data[at + 1]!, data[at + 2]!, 255);
+    }
+  }
+  const colour = paper(sample, 1);
+  let filled = 0;
+  for (let at = 0; at < sample.length; at += 4) {
+    if (distance([sample[at]!, sample[at + 1]!, sample[at + 2]!], colour) <= 32) filled += 4;
+  }
+  return { colour, share: filled / sample.length };
+}
+
+const whiten = ({ width, height, grey }: Page, { left, right, top, bottom }: Box): void => {
+  for (let y = Math.max(0, top); y < Math.min(height, bottom); y++) {
+    grey.fill(255, y * width + left, y * width + right);
+  }
+};
+
+/**
+ * Evens out the light on a photograph with one side or its corners in shadow.
+ *
+ * It is cut into squares, and each is brightened by as much as its paper is
+ * darker than the brightest. A big step from one square to those near it is the
+ * edge of a panel, not a shadow, and then nothing is changed.
+ */
+function evenLight(frame: Frame): void {
+  const { width, height, data } = frame;
+  const side = Math.ceil(width / 23);
+  const papers: (number | null)[][] = [];
+  for (let top = 0; top < height; top += side) {
+    const row: (number | null)[] = [];
+    for (let left = 0; left < width; left += side) {
+      const [right, bottom] = [Math.min(width, left + side), Math.min(height, top + side)];
+      const { colour, share } = fillOf(frame, { left, right, top, bottom });
+      row.push(share < 0.5 ? null : brightness(...colour));
+    }
+    papers.push(row);
+  }
+  const around = <T>(rows: readonly T[][], down: number, across: number): T[] =>
+    rows.slice(Math.max(0, down - 2), down + 3)
+      .flatMap((row) => row.slice(Math.max(0, across - 2), across + 3));
+  /* The middle one of a square and those around it, so that a bar or a drawing changes nothing. */
+  const lights = papers.map((row, down) => row.map((_, across) => {
+    const near = around(papers, down, across).filter((light) => light !== null).sort((a, b) => a - b);
+    return near[near.length >> 1] ?? brightness(...paper(data));
+  }));
+  const all = lights.flat();
+  const brightest = Math.max(...all);
+  const isStep = lights.some((row, down) => row.some((light, across) =>
+    around(lights, down, across).some((other) => Math.abs(other - light) > 64)));
+  /* A title band is a small part of the page, and a dark panel starts at once. */
+  if (isStep || all.filter((light) => light < brightest - 40).length < all.length / 10) return;
+  for (let i = 0; i < data.length; i++) {
+    const [x, y] = [(i >> 2) % width, Math.floor(i / 4 / width)];
+    data[i] = Math.min(255, (data[i]! * brightest) / lights[Math.floor(y / side)]![Math.floor(x / side)]!);
+  }
+}
+
+/**
+ * Black ink on white, with the dividers erased and every shaded band read
+ * against its own colour.
+ *
+ * A divider swallows the line under it, and a fixed grey read tinted paper as
+ * ink and hid the gutter. A title bar or a shaded cell is a long run of ink
+ * too, row after row, and erasing that took the writing on it.
+ */
+export function inkOnly(frame: Frame): void {
+  evenLight(frame);
+  const { width, height, data } = frame;
+  const background = paper(data);
+  const pixels = width * height;
+  const isMarked = hasMarker(background, frame);
+  const page = { width, height, isMarked, ink: new Uint8Array(pixels), grey: new Uint8ClampedArray(pixels) };
+  readAgainst(background, frame, page, { left: 0, right: width, top: 0, bottom: height });
+
+  /* No word is this long, even in a small crop whose letters run together. */
+  const divider = Math.max(160, Math.round(width * 0.2));
+  const reach = Math.max(6, Math.round(width * 0.01));
+  /* Bands first, or a divider drawn along the edge of one is taken for part of it. */
+  for (const box of shadedBoxes(frame, page, width / 10, reach)) {
+    const { colour, share } = fillOf(frame, box);
+    /* Small letters leave little of a highlighter showing. A dark box is often letters that touch. */
+    const least = brightness(...colour) > brightness(...background) - 100 ? 0.3 : 0.5;
+    /* Bold letters that touch look shaded too, but not this deep, or not in a colour of their own. */
+    if (share < least || box.bottom - box.top < reach * 1.5 || distance(colour, background) <= 16) continue;
+    readAgainst(colour, frame, page, box);
+    whiten(page, { ...box, top: box.top - (reach >> 1), bottom: box.top });
+    whiten(page, { ...box, top: box.bottom, bottom: box.bottom + (reach >> 1) });
+  }
+  /* With the faint rows either side that antialiasing leaves. */
+  for (const { y, from, to } of runsOfInk(page, divider)) {
+    whiten(page, { left: from, right: to, top: y - 2, bottom: y + 3 });
+  }
+  for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = page.grey[i / 4]!;
 }
 
 /**
@@ -348,8 +611,9 @@ async function prepare(image: Blob): Promise<{ parts: Blob[]; unsure: boolean }>
       px[i + 1] = 255 - px[i + 1]!;
       px[i + 2] = 255 - px[i + 2]!;
     }
-    ctx.putImageData(frame, 0, 0);
   }
+  inkOnly(frame);
+  ctx.putImageData(frame, 0, 0);
 
   const split = gutters(frame);
   const cuts: (readonly [number, number])[] = [];
@@ -374,6 +638,68 @@ function toBlob(canvas: HTMLCanvasElement, fallback: Blob): Promise<Blob> {
   return new Promise<Blob>((resolve) => {
     canvas.toBlob((blob) => resolve(blob ?? fallback), 'image/png');
   });
+}
+
+/* ---------------- What recognition gets wrong ---------------- */
+
+/** A one drawn as a plain stroke, as recognition hands it back. */
+const strokesToOnes = (text: string): string => text.replace(/[|[\]!lI]/g, '1');
+
+/** A plus read as a four is out by forty, and no bonus in the game reaches forty. */
+const plus = (whole: string, before: string, digits: string, after = ''): string =>
+  (Number(digits) <= 25 ? `${before}+${digits}${after}` : whole);
+
+/** "Attack Roll: 49" is +9, and so is "49 to hit". */
+const ATTACK_ROLL = /((?:Attack Roll|MWA|RWA|MSA|RSA):?[ \t]*)4(\d{1,2})(?!\d)/g;
+const TO_HIT = /(?<![\d+\-])4(\d{1,2})([ \t]+to hit)/g;
+/** "Skills Perception 46" is +6. */
+const BONUS_LINE = /^[ \t]*(?:Saving Throws|Saves|Skills)\b.*$/gim;
+const LISTED_BONUS = /([A-Za-z][ \t]+)4(\d{1,2})(?!\d)/g;
+/** A row of scores with their modifiers in brackets, where "(45" is "(+5" and "(4+0)" is "(+0)".
+    Elsewhere "(40 ft.)" is forty feet. */
+const BRACKETED_ROW = /^(?=(?:.*?\d[ \t]*\(){3}).*$/gm;
+/** A row of scores with modifiers and saves, where "Con2|" is 21 and "+|" is +1. */
+const SIGNED_ROW = /^.*\b(?:Str|Dex|Con|Int|Wis|Cha).*(?:[+\-\u2212\u2013\u2014=].*){2}$/gim;
+/** A number standing on its own, with letters in it. */
+const LONE_NUMBER = /(?<![A-Za-z0-9|[\]!])(?=[|[\]!lIoO]*\d)[0-9|[\]!lIoO]{1,4}(?![A-Za-z0-9|[\]!])/g;
+/** An armour class, hit points or a rating that is all strokes. */
+const ALL_STROKES = new RegExp(
+  '^([ \\t]*(?:Armor Class|AC|Hit Points|HP|Challenge|CR)[ \\t]*:?[ \\t]*)([|[\\]!lI]{1,3})'
+  + '(?=[ \\t]*\\(|[ \\t]*$)', 'gim',
+);
+/** "Hit: l Piercing damage", and a score that is all strokes in front of its bracket. */
+const ONE_DAMAGE = /(Hit:[ \t]*)[|[\]!lI](?=[ \t]+(?:\(|[A-Z][a-z]+[ \t]+damage))/g;
+const SCORE_OF_STROKES = /(^|[ \t])([|[\]!lI]{1,2})(?=[ \t]?\([+\-\u2212\u2013]?\d{1,2}\))/gm;
+/** Dice with letters in them: "l0d10", or "1d\u00e9" for 1d6. */
+const DICE = /(\(|\b)([0-9|[\]!lI]{1,2})[ \t]?d[ \t]?([0-9|[\]!lI\u00e9]{1,3})(?=[ \t]*[)+\-\u2013\u2212])/g;
+/** An entry's name with its full stop read as a comma: "Dreadful Glare, Wisdom Saving Throw: DC 17". */
+const NAME_THEN_COMMA = new RegExp(
+  "^([ \\t]*[A-Z][A-Za-z'\u2019-]*"
+  + "(?:[ \\t]+(?:[A-Z][A-Za-z'\u2019-]*|of|the|and|or|a|an|in|on|to|from|with|for)){0,4}"
+  + '(?:[ \\t]*\\([^)]{1,40}\\))?),(?=[ \\t]+(?:Melee|Ranged|Trigger|'
+  + '(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)[ \\t]+Saving[ \\t]+Throw)\\b)', 'gm',
+);
+
+/** What a stat block's own shape puts right in recognised text. In a paste a table's bars would be ones. */
+export function repairMisreads(text: string): string {
+  return text
+    .replace(ATTACK_ROLL, (whole, before: string, digits: string) => plus(whole, before, digits))
+    .replace(TO_HIT, (whole, digits: string, after: string) => plus(whole, '', digits, after))
+    .replace(BONUS_LINE, (line) =>
+      line.replace(LISTED_BONUS, (whole, before: string, digits: string) => plus(whole, before, digits)))
+    .replace(BRACKETED_ROW, (row) =>
+      row.replace(/\(4(?=[+\-\u2212\u2013]\d)/g, '(').replace(/\(4(\d)(?=[)\s]|$)/g, '(+$1'))
+    .replace(LONE_NUMBER, (number) => strokesToOnes(number).replace(/[oO]/g, '0'))
+    .replace(ALL_STROKES, (_, label: string, strokes: string) => label + strokesToOnes(strokes))
+    .replace(SIGNED_ROW, (row) =>
+      row.replace(/(?<=[A-Za-z\d+\-\u2212\u2013\u2014=])[|[\]!]+/g, strokesToOnes))
+    .replace(ONE_DAMAGE, '$11')
+    .replace(DICE, (whole, before: string, count: string, die: string) => {
+      const sides = die.replace(/\u00e9(?=\d)/g, '').replace(/\u00e9/g, '6');
+      return /\d/.test(count + die) ? `${before}${strokesToOnes(count)}d${strokesToOnes(sides)}` : whole;
+    })
+    .replace(NAME_THEN_COMMA, '$1.')
+    .replace(SCORE_OF_STROKES, (_, before: string, strokes: string) => before + strokesToOnes(strokes));
 }
 
 /**
@@ -406,7 +732,7 @@ export async function readImage(image: Blob, onProgress: OcrProgress): Promise<s
     /* A blank line between the columns, which is what tells the reader
        downstream that the right column starts a new thing rather than
        continuing the last sentence of the left one. */
-    return out.filter(Boolean).join('\n\n');
+    return repairMisreads(out.filter(Boolean).join('\n\n'));
   } finally {
     /* Only if it is still this read's. A second picture chosen while this one
        was reading has its own listener by now, and clearing that would freeze
