@@ -177,12 +177,32 @@ export const ACTION_KIND_HEADING: Record<ActionKind, string> = {
   action: 'Actions', bonus: 'Bonus Actions', reaction: 'Reactions',
 };
 
+/** What an attack bonus or a save DC is built on, besides the proficiency bonus. */
+export interface Basis {
+  ability: Ability;
+  /** A number of your own on top. */
+  plus: number;
+}
+
+/** A number in an entry's text that a d20 is rolled with or against. */
+export type D20Kind = 'attack' | 'saveDc' | 'escapeDc';
+
 export interface Entry {
   id: string;
   name: string;
   text: string;
   /** Only meaningful in the action list; anything else is a plain action. */
   kind?: ActionKind;
+  /**
+   * What its numbers follow, where that is not the monster's setting. See linked.ts.
+   *
+   * Another ability, or nothing: "typed" is a number somebody chose to keep as
+   * written, and "left" one that was, because it matched no ability.
+   *
+   * `damage` is no number but a mark: the dice print no modifier, as a spell's
+   * often do, and never get one.
+   */
+  follows?: Partial<Record<D20Kind, Ability | 'typed' | 'left'>> & { damage?: 'none' };
 }
 
 export const kindOf = (e: Entry): ActionKind => e.kind ?? 'action';
@@ -220,6 +240,10 @@ export interface StatBlock {
   /* The block's own, not the calculator's. Saves and skills must not shift
      around while you are editing numbers in the calculator above. */
   proficiencyBonus: number;
+  /* What the attack bonuses and save DCs in the entries follow. Left out until
+     somebody chooses or a stat changes, and read off the numbers until then. */
+  attackBasis?: Basis;
+  saveDcBasis?: Basis;
 
   speeds: Speeds;
   abilities: Record<Ability, number>;
@@ -287,12 +311,14 @@ export function reviveStatBlock(raw: unknown): StatBlock {
   return {
     ...d,
     ...s,
+    proficiencyBonus: reviveNumber(s.proficiencyBonus, d.proficiencyBonus),
     initiative: PROFICIENCY_TIERS.includes(s.initiative as ProficiencyTier)
       ? (s.initiative as ProficiencyTier)
       : d.initiative,
     speeds: { ...d.speeds, ...(s.speeds ?? {}) },
     senses: { ...d.senses, ...(s.senses ?? {}) },
-    abilities: { ...d.abilities, ...(s.abilities ?? {}) },
+    abilities: Object.fromEntries(ABILITIES.map((a) =>
+      [a, reviveNumber(s.abilities?.[a], d.abilities[a])])) as StatBlock['abilities'],
     saves: [...(s.saves ?? [])],
     skills: reviveSkills(s.skills),
     vulnerabilities: [...(s.vulnerabilities ?? [])],
@@ -301,12 +327,36 @@ export function reviveStatBlock(raw: unknown): StatBlock {
     conditionImmunities: [...(s.conditionImmunities ?? [])],
     languages: [...(s.languages ?? [])],
     entries: {
-      trait: [...(entries.trait ?? [])],
-      action: (entries.action ?? []).map((e) => ({ ...e, kind: kindOf(e) })),
-      legendary: [...(entries.legendary ?? [])],
-      lair: [...(entries.lair ?? [])],
+      trait: reviveEntries(entries.trait),
+      action: reviveEntries(entries.action).map((e) => ({ ...e, kind: kindOf(e) })),
+      legendary: reviveEntries(entries.legendary),
+      lair: reviveEntries(entries.lair),
     },
+    attackBasis: reviveBasis(s.attackBasis),
+    saveDcBasis: reviveBasis(s.saveDcBasis),
   };
+}
+
+/* These decide what gets written into the text of every entry, so a damaged
+   one is dropped rather than trusted. */
+
+/** An older save can hold a number as text, "5". */
+function reviveNumber(raw: unknown, fallback: number): number {
+  const number = parseFloat(String(raw));
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function reviveBasis(raw: Basis | undefined): Basis | undefined {
+  const inRange = Number.isFinite(raw?.plus) && Math.abs(raw!.plus) <= 10;
+  return raw && inRange && ABILITIES.includes(raw.ability) ? raw : undefined;
+}
+
+/** Everything reads an entry's text, so one without any is dropped as well. */
+function reviveEntries(raw: Entry[] | undefined): Entry[] {
+  const notes: readonly string[] = [...ABILITIES, 'typed', 'left', 'none'];
+  const entries = (Array.isArray(raw) ? raw : []).filter((e) => typeof e?.text === 'string');
+  return entries.map((e) =>
+    (Object.values(e.follows ?? {}).every((on) => notes.includes(on)) ? e : { ...e, follows: undefined }));
 }
 
 function reviveSkills(raw: unknown): Record<string, ProficiencyTier> {

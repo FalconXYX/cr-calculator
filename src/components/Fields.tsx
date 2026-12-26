@@ -46,6 +46,8 @@ export function NumberField({ id, value, min, max, onCommit, ariaLabel, classNam
       max={max}
       inputMode="numeric"
       aria-label={ariaLabel}
+      /* A focused number box takes the wheel for itself and counts up or down. */
+      onWheel={(e) => e.currentTarget.blur()}
       onFocus={() => { focused.current = true; }}
       onChange={(e) => {
         setText(e.target.value);
@@ -58,7 +60,8 @@ export function NumberField({ id, value, min, max, onCommit, ariaLabel, classNam
         if (!Number.isFinite(n)) n = value;
         n = clamp(n, min, max);
         setText(String(n));
-        onCommit(n);
+        /* Leaving a box as it was is not an edit. */
+        if (n !== value) onCommit(n);
       }}
     />
   );

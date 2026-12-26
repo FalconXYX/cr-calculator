@@ -812,6 +812,15 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 .mm-ability .mm-label { width: 36px; font-family: var(--sans); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; }
 .mm-mod { font-family: var(--mono); font-size: 13px; color: var(--muted); }
 
+/* What the attack bonuses or the save DCs come to, laid out as a sum. On a
+   phone its name goes above it, which is what keeps the sum on one line. */
+.mm-basis { flex-wrap: wrap; gap: 8px; }
+.mm-basis .mm-label { width: 62px; }
+.mm-basis select { flex: none; }
+@media (max-width: 400px) {
+  .mm-basis .mm-label { width: 100%; }
+}
+
 .mm-readout { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: baseline; }
 .mm-readout span { font-size: 13px; color: var(--muted); }
 .mm-readout b { font-family: var(--mono); font-size: 15px; }
@@ -918,8 +927,10 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   transition: background .12s ease, border-color .12s ease, color .12s ease;
 }
 .monster .mini:hover:not(:disabled) { background: var(--alt); }
-.mm-entry-controls { display: flex; gap: 6px; margin-bottom: 8px; }
-.mm-entry-controls select { flex: 1 1 0; min-width: 0; }
+.mm-entry-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.mm-entry-controls select { flex: 1 1 120px; min-width: 0; }
+.mm-entry-controls .mm-basis-pick { flex: none; }
+.mm-textarea + .mm-basis-pick { display: block; margin-top: 8px; }
 .mm-entry-name { font-weight: 700; }
 .mini.danger:hover:not(:disabled) { border-color: var(--result); color: var(--result); }
 .mm-add { align-self: flex-start; margin-top: 2px; }
@@ -1190,6 +1201,9 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 .mm-menu-item:focus-visible { background: var(--alt); color: var(--accent); outline: none; }
 /* A clipboard failure gets its own line rather than a gap wherever it lands. */
 .mm-tools .mm-note { flex: 1 1 100%; margin: 0; }
+/* Each thing it offers keeps to its own button. Empty, it takes no room. */
+.mm-tools [role="status"] { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.mm-tools [role="status"]:empty { position: absolute; }
 
 /* One control, two states, so they read as a pair rather than two buttons. */
 .mm-cols { display: inline-flex; }

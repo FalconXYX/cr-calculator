@@ -66,11 +66,8 @@ export const TIERS: Tier[] = [
  * band boundary falls inside it. It is read as 5-10, which is right for nine
  * and ten of the twelve ratings it spans.
  *
- * Guarded rather than trusting, because nothing on the way in validates the
- * field: reviveStatBlock lets proficiencyBonus through its plain spread, so a
- * monster restored from browser storage can hand over the string '5'. Left
- * ungreeted, that and NaN would both land in '17+', which is the band that
- * takes the most away from a creature.
+ * Guarded rather than trusting: a bonus that is not a number would land in
+ * '17+', which is the band that takes the most away from a creature.
  */
 export function tierForProficiency(pb: number): TierId {
   const n = Math.round(Number(pb));

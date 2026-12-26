@@ -24,7 +24,7 @@
  * extra dice on a critical hit as though the creature dealt them every round.
  */
 const DAMAGE_TYPE = '(?:Acid|Bludgeoning|Cold|Fire|Force|Lightning|Necrotic|Piercing|Poison|Psychic|Radiant|Slashing|Thunder)';
-const DICE = new RegExp(
+export const DICE = new RegExp(
   '(?:(\\d+)\\s*)?\\(\\s*(\\d+)\\s*d\\s*(\\d+)\\s*(?:([+\\-\u2013\u2212])\\s*(\\d+))?(?:(?!\\d+\\s*d\\s*\\d)[^)])*\\)'
   + `|(?<=\\b(?:Hit|Failure):\\s|\\bplus\\s)(\\d+)(?=\\s+(?:${DAMAGE_TYPE}\\s+)?damage\\b)`,
   /* Case-blind: homebrew writes "cold damage" and "2D8" as often as the
@@ -203,9 +203,9 @@ const highest = (text: string, re: RegExp): number | null => {
 
 /* Both wordings are in circulation: "+7 to hit" in the 2014 books, and
    "Melee Attack Roll: +10" in the 2024 ones. Read either, and the homebrew
-   shorthand "Claw MWA: +12" too. */
-const TO_HIT_PATTERNS: readonly RegExp[] = [
-  /([+\-\u2013\u2212]?\d+)\s*to hit/gi,
+   shorthand "Claw MWA: +12" too, but not the 4 in "adds 1d4 to hit". */
+export const TO_HIT_PATTERNS: readonly RegExp[] = [
+  /((?:[+\-\u2013\u2212]|(?<![\dd]))\d+)\s*to hit/gi,
   /attack roll:\s*([+\-\u2013\u2212]?\d+)/gi,
   /* The sign is required: "RWA 150/600 ft., +5 to hit" puts the range there. */
   /\b(?:MWA|RWA|MSA|RSA):?\s*([+\-\u2013\u2212]\d+)/gi,
@@ -230,7 +230,7 @@ const ABILITY = '(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma
  * ankheg's escape DC 13 beats its real save DC of 12, so reading any "DC 13"
  * at all would quietly score it as the harder monster.
  */
-const SAVE_DC_PATTERNS: readonly RegExp[] = [
+export const SAVE_DC_PATTERNS: readonly RegExp[] = [
   /* "Dexterity Saving Throw: DC 21" — how the 2024 books write it. */
   new RegExp(`${ABILITY}\\s+Saving Throw:\\s*DC\\s*(\\d+)`, 'gi'),
   /* "spell save DC 20", in a spellcasting preamble. */

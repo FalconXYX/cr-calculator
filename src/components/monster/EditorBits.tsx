@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NumberField } from '../Fields.tsx';
+import { fill, shownPick } from '../../lib/linked.ts';
 import {
-  ACTION_KINDS, ACTION_KIND_LABEL, PROFICIENCY_LABEL, kindOf, newEntryId, sign,
+  ABILITIES, ABILITY_LABEL, ACTION_KINDS, ACTION_KIND_LABEL, PROFICIENCY_LABEL, kindOf, newEntryId, sign,
 } from '../../lib/statblock.ts';
-import type { ActionKind, Entry, ProficiencyTier, UnusualChoice } from '../../lib/statblock.ts';
+import type {
+  Ability, ActionKind, Basis, Entry, ProficiencyTier, StatBlock, UnusualChoice,
+} from '../../lib/statblock.ts';
 import { ACTION_PRESETS, PRESET_GROUPS, presetById } from '../../lib/actionPresets.ts';
 
 /* ---------------- Accordion ---------------- */
@@ -139,6 +142,76 @@ export function CheckField({ label, checked, onChange }: {
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
+  );
+}
+
+/* ---------------- What the numbers follow ---------------- */
+
+const ABILITY_OPTIONS = ABILITIES.map((a) => (
+  <option key={a} value={a}>{ABILITY_LABEL[a]}</option>
+));
+
+interface BasisFieldProps {
+  label: string;
+  /** What the two controls set, for a screen reader: "attack bonuses". */
+  sets: string;
+  basis: Basis;
+  /** The part of the sum that is not set here: "+ 8 + 3 prof." */
+  fixed: string;
+  total: string;
+  onChange: (next: Basis) => void;
+}
+
+/** What a kind of number is built on, laid out as the sum it is: "Attacks [STR] + 3 prof. + [0] = +7". */
+export function BasisField({ label, sets, basis, fixed, total, onChange }: BasisFieldProps) {
+  return (
+    <div className="mm-field mm-basis">
+      <span className="mm-label">{label}</span>
+      <select
+        value={basis.ability}
+        aria-label={`Ability for ${sets}`}
+        onChange={(e) => onChange({ ...basis, ability: e.target.value as Ability })}
+      >
+        {ABILITY_OPTIONS}
+      </select>
+      <span className="mm-suffix">{fixed} +</span>
+      <NumberField
+        value={basis.plus}
+        min={-10}
+        max={10}
+        onCommit={(plus) => onChange({ ...basis, plus })}
+        ariaLabel={`Added to ${sets}`}
+        className="mm-num"
+      />
+      <span className="mm-mod">= {total}</span>
+    </div>
+  );
+}
+
+/**
+ * Which ability an entry's numbers follow, and the way to put them on another.
+ *
+ * "Typed" is numbers that stay as written, whether somebody chose that or they
+ * matched no ability. An entry with no number that comes from the stats has
+ * nothing to pick.
+ */
+function BasisPick({ entry, sb, onPick }: {
+  entry: Entry; sb: StatBlock; onPick: (entry: Entry, on: Ability | 'typed') => void;
+}) {
+  const shown = shownPick(entry, sb);
+  if (!shown) return null;
+  return (
+    <select
+      className="mm-basis-pick"
+      value={shown}
+      aria-label="Ability for these numbers"
+      onChange={(e) => onPick(entry, e.target.value as Ability | 'typed')}
+    >
+      {ABILITY_OPTIONS}
+      <option value="typed">Typed</option>
+      {/* Reads the same, and leaves the one above free to be chosen for good. */}
+      {shown === 'left' && <option value="left" hidden disabled>Typed</option>}
+    </select>
   );
 }
 
@@ -390,8 +463,12 @@ export interface EntryCatalog {
 }
 
 interface EntryListProps {
+  /** The monster the entries belong to, whose stats their numbers follow. */
+  sb: StatBlock;
   entries: Entry[];
   onChange: (next: Entry[]) => void;
+  /** An entry's numbers put on another ability, or on none. */
+  onPick: (entry: Entry, on: Ability | 'typed') => void;
   addLabel: string;
   namePlaceholder: string;
   textPlaceholder: string;
@@ -402,7 +479,7 @@ interface EntryListProps {
 }
 
 export function EntryList({
-  entries, onChange, addLabel, namePlaceholder, textPlaceholder, kinded, catalog,
+  sb, entries, onChange, onPick, addLabel, namePlaceholder, textPlaceholder, kinded, catalog,
 }: EntryListProps) {
   /* Which entry has the catalogue open under it, by id. One at a time: two
      open search boxes in a narrow column is a list you cannot read. */
@@ -410,6 +487,9 @@ export function EntryList({
   const patch = (i: number, part: Partial<Entry>) => {
     onChange(entries.map((e, j) => (i === j ? { ...e, ...part } : e)));
   };
+  /* What comes out of a list was written for some other monster, so its
+     numbers are made this one's, and any ability picked for the old text goes. */
+  const replace = (i: number, entry: Entry) => patch(i, fill(entry, sb));
 
   const move = (i: number, by: number) => {
     const j = i + by;
@@ -480,7 +560,7 @@ export function EntryList({
                 aria-label="Load a preset into this action"
                 onChange={(ev) => {
                   const p = presetById(ev.target.value);
-                  if (p) patch(i, { name: p.name, text: p.text, kind: p.kind });
+                  if (p) replace(i, { ...e, name: p.name, text: p.text, kind: p.kind });
                 }}
               >
                 <option value="">Load a preset…</option>
@@ -494,6 +574,7 @@ export function EntryList({
               </select>
               </>
               )}
+              <BasisPick entry={e} sb={sb} onPick={onPick} />
             </div>
           )}
           {catalog && browsing === e.id && (
@@ -505,7 +586,7 @@ export function EntryList({
               onPick={(o) => {
                 /* Into the entry being written, the same as the presets: a
                    catalogue trait is a starting point, not a finished one. */
-                patch(i, { name: o.name, text: o.text, ...(o.kind ? { kind: o.kind } : {}) });
+                replace(i, { ...e, name: o.name, text: o.text, ...(o.kind ? { kind: o.kind } : {}) });
                 setBrowsing(null);
               }}
             />
@@ -518,6 +599,9 @@ export function EntryList({
             aria-label="Description"
             onChange={(ev) => patch(i, { text: ev.target.value })}
           />
+          {/* With no row above, it goes below: it appears as a number is typed,
+              and above it would push the box being typed in down. */}
+          {!(kinded || catalog) && <BasisPick entry={e} sb={sb} onPick={onPick} />}
         </div>
       ))}
       <button

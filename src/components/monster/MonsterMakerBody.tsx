@@ -35,6 +35,15 @@ import type {
   StatBlock,
 } from "../../lib/statblock.ts";
 import type { CrRow } from "../../lib/types.ts";
+import {
+  letFollow,
+  matching,
+  pick,
+  restat,
+  settingsOf,
+  totalOf,
+} from "../../lib/linked.ts";
+import type { Run } from "../../lib/linked.ts";
 import { toMarkdown, toPlainText } from "../../lib/statblockText.ts";
 import { roll20Filename, toRoll20Json } from "../../lib/roll20.ts";
 import { drawStatBlock, paletteFromPage } from "../../lib/statblockCanvas.ts";
@@ -64,6 +73,7 @@ import type { SavedMonster } from "../../lib/library.ts";
 import { watchStored } from "../../hooks/usePersistentState.ts";
 import { StatBlockPreview } from "./StatBlockPreview.tsx";
 import {
+  BasisField,
   CatalogPicker,
   CheckField,
   ChipPicker,
@@ -207,6 +217,17 @@ interface Props {
   row: CrRow;
   /** The shelf is being copied to a Google account, so the note can say so. */
   synced: boolean;
+}
+
+/** "Rend and Bite now match these stats." Past three, a count says it better. */
+function whichMatch(entries: Entry[]): string {
+  const names = entries.map((e) => e.name.trim());
+  const isOne = names.length === 1;
+  const who =
+    names.length <= 3 && names.every(Boolean)
+      ? new Intl.ListFormat("en-GB").format(names)
+      : `${names.length} ${isOne ? "entry" : "entries"}`;
+  return `${who} now ${isOne ? "matches" : "match"} these stats.`;
 }
 
 export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) {
@@ -587,6 +608,22 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
   const set = <K extends keyof StatBlock>(key: K, value: StatBlock[K]) => {
     onChange({ ...sb, [key]: value });
   };
+
+  /* The scores, the proficiency bonus, the two settings and the pick on an
+     entry all rewrite numbers in the entries. Rewriting somebody's text calls
+     for a way back, offered on Clear's terms: until anything else is edited. */
+  const [run, setRun] = useState<Run | null>(null);
+  const apply = (next: Run) => {
+    setRun(next);
+    onChange(next.now);
+  };
+  const setStats = (change: Partial<StatBlock>) =>
+    apply(restat(run, sb, change));
+  const pickBasis = (entry: Entry, on: Ability | "typed") =>
+    apply(pick(run, sb, entry, on));
+  const settings = useMemo(() => settingsOf(sb), [sb]);
+  const matches = useMemo(() => matching(sb), [sb]);
+
   const setEntries = (section: EntrySection, list: Entry[]) => {
     onChange({ ...sb, entries: { ...sb.entries, [section]: list } });
   };
@@ -977,7 +1014,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
                   min={1}
                   max={30}
                   onChange={(n) =>
-                    set("abilities", { ...sb.abilities, [a]: n })
+                    setStats({ abilities: { ...sb.abilities, [a]: n } })
                   }
                 />
                 <span className="mm-mod">
@@ -986,6 +1023,27 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
               </div>
             ))}
           </div>
+          <BasisField
+            label="Attacks"
+            sets="attack bonuses"
+            basis={settings.attack}
+            fixed={`+ ${d.pb} prof.`}
+            total={sign(totalOf("attack", sb, settings.attack))}
+            onChange={(attackBasis) => setStats({ attackBasis })}
+          />
+          <BasisField
+            label="Save DCs"
+            sets="save DCs"
+            basis={settings.saveDc}
+            fixed={`+ 8 + ${d.pb} prof.`}
+            total={String(totalOf("saveDc", sb, settings.saveDc))}
+            onChange={(saveDcBasis) => setStats({ saveDcBasis })}
+          />
+          <p className="mm-note">
+            Attack bonuses, save DCs and damage that match these stats follow
+            them. Any other number stays as written until you pick its ability.
+            The box adds a number of your own.
+          </p>
         </Section>
 
         <Section {...sec("saves", "Saving Throws", sb.saves.length)}>
@@ -1142,7 +1200,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
             value={sb.proficiencyBonus}
             min={2}
             max={9}
-            onChange={(n) => set("proficiencyBonus", n)}
+            onChange={(n) => setStats({ proficiencyBonus: n })}
           />
           <p className="mm-note">
             The block's own bonus, used for its saves and skills.
@@ -1153,7 +1211,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
                 <button
                   type="button"
                   className="mini"
-                  onClick={() => set("proficiencyBonus", d.crPb)}
+                  onClick={() => setStats({ proficiencyBonus: d.crPb })}
                 >
                   Use {sign(d.crPb)}
                 </button>
@@ -1179,8 +1237,10 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
           </p>
           <EntryList
             catalog={traitCatalog}
+            sb={sb}
             entries={sb.entries.trait}
             onChange={(l) => setEntries("trait", l)}
+            onPick={pickBasis}
             addLabel="Add trait"
             namePlaceholder="Pack Tactics"
             textPlaceholder="What the trait does at the table."
@@ -1195,8 +1255,10 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
           </p>
           <EntryList
             kinded
+            sb={sb}
             entries={sb.entries.action}
             onChange={(l) => setEntries("action", l)}
+            onPick={pickBasis}
             addLabel="Add action"
             namePlaceholder="Greatsword"
             textPlaceholder="Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) slashing damage."
@@ -1221,8 +1283,10 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
             The standard preamble is written for you in the block.
           </p>
           <EntryList
+            sb={sb}
             entries={sb.entries.legendary}
             onChange={(l) => setEntries("legendary", l)}
+            onPick={pickBasis}
             addLabel="Add legendary action"
             namePlaceholder="Detect"
             textPlaceholder="The creature makes a Wisdom (Perception) check."
@@ -1231,8 +1295,10 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
 
         <Section {...sec("lair", "Lair Actions", sb.entries.lair.length)}>
           <EntryList
+            sb={sb}
             entries={sb.entries.lair}
             onChange={(l) => setEntries("lair", l)}
+            onPick={pickBasis}
             addLabel="Add lair action"
             namePlaceholder="Grasping Roots"
             textPlaceholder="What happens on initiative count 20."
@@ -1294,6 +1360,35 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
               </button>
             </span>
           )}
+          {/* Here even when it is empty: a screen reader only speaks what
+              changes in a status it already knows. */}
+          <span className="mm-note" role="status">
+            {run && sb === run.now && run.changed > 0 && (
+              <span>
+                Numbers changed in {run.changed}{" "}
+                {run.changed === 1 ? "entry" : "entries"}.{" "}
+                <button
+                  type="button"
+                  className="mini"
+                  onClick={() => onChange({ ...sb, entries: run.back })}
+                >
+                  Put them back
+                </button>
+              </span>
+            )}
+            {matches.length > 0 && (
+              <span>
+                {whichMatch(matches)}{" "}
+                <button
+                  type="button"
+                  className="mini"
+                  onClick={() => apply(letFollow(run, sb))}
+                >
+                  Let them follow
+                </button>
+              </span>
+            )}
+          </span>
           {copied === "fail" && (
             <span className="mm-note">Clipboard blocked by the browser.</span>
           )}
