@@ -4,7 +4,7 @@ import type { PopoverContent } from "../components/Popover.tsx";
 export const HELP: Record<string, PopoverContent> = {
   vibe: {
     title: "Vibe Check CR",
-    desc: "Reads the monster built in the Monster Maker below and fills this calculator in from it. It takes the Armor Class, hit points, attack bonus, save DC, damage per round, resistances and immunities from the block, and ticks every trait whose name matches one in the list.",
+    desc: "Reads the monster built in the Monster Maker below and fills this calculator in from it. It takes the Armor Class, hit points, attack bonus, save DC, damage per round, resistances and immunities from the block, and ticks the traits it recognises.",
     effect:
       "Overwrites what is currently in the calculator, then tells you what it took and what it could not work out.",
   },

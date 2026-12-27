@@ -2,7 +2,7 @@
 
 import {
   ABILITIES, ABILITY_LABEL, ACTION_KIND_HEADING, ENTRY_HEADING, ENTRY_SECTIONS,
-  actionsByKind,
+  actionsByKind, defencesText,
   languagesText, legendaryIntro, metaText, savesText, sensesText, skillsText, sign, speedText,
 } from './statblock.ts';
 import type { Derived, StatBlock } from './statblock.ts';
@@ -27,10 +27,10 @@ export function statLines(sb: StatBlock, d: Derived): { top: StatLine[]; mid: St
     mid: [
       ...opt('Saving Throws', savesText(sb, d)),
       ...opt('Skills', skillsText(sb, d)),
-      ...opt('Damage Vulnerabilities', sb.vulnerabilities.join(', ')),
-      ...opt('Damage Resistances', sb.resistances.join(', ')),
-      ...opt('Damage Immunities', sb.damageImmunities.join(', ')),
-      ...opt('Condition Immunities', sb.conditionImmunities.join(', ')),
+      ...opt('Damage Vulnerabilities', defencesText(sb.vulnerabilities)),
+      ...opt('Damage Resistances', defencesText(sb.resistances)),
+      ...opt('Damage Immunities', defencesText(sb.damageImmunities)),
+      ...opt('Condition Immunities', defencesText(sb.conditionImmunities)),
       { key: 'Senses', value: sensesText(sb.senses, d.passivePerception) },
       { key: 'Languages', value: languagesText(sb.languages, sb.telepathy) },
       { key: 'Challenge', value: `${d.cr} (${d.xp} XP)` },

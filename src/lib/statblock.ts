@@ -40,6 +40,10 @@ export const DAMAGE_TYPES: readonly string[] = [
   'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder',
 ];
 
+/** The damage types a text names: "piercing and slashing from nonmagical attacks" names two. */
+export const damageTypesIn = (text: string): string[] =>
+  DAMAGE_TYPES.filter((type) => new RegExp(`\\b${type}\\b`, 'i').test(text));
+
 export const CONDITIONS: readonly string[] = [
   'Blinded', 'Charmed', 'Deafened', 'Exhaustion', 'Frightened', 'Grappled',
   'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone',
@@ -529,10 +533,17 @@ export function skillsText(sb: StatBlock, d: Derived): string {
     .join(', ');
 }
 
+/**
+ * A list of defences as a block prints it. One with commas of its own is set apart, or its condition
+ * reads as everybody's: "Cold, Fire; Bludgeoning, Piercing, and Slashing from nonmagical attacks".
+ */
+export function defencesText(items: readonly string[]): string {
+  const hasCommas = (item: string): boolean => item.includes(',');
+  return [items.filter((item) => !hasCommas(item)).join(', '), ...items.filter(hasCommas)].filter(Boolean).join('; ');
+}
+
 /** The standard preamble above a monster's legendary actions. */
 export function legendaryIntro(sb: StatBlock): string {
   const n = sb.legendaryCount;
-  const name = (sb.name || 'The creature').trim();
-  const subject = /^(the|a|an)\s/i.test(name) ? name : `The ${name.toLowerCase()}`;
-  return `${subject} can take ${n} legendary action${n === 1 ? '' : 's'}, choosing from the options below. Only one legendary action option can be used at a time and only at the end of another creature's turn. ${subject} regains spent legendary actions at the start of its turn.`;
+  return `The creature can take ${n} legendary action${n === 1 ? '' : 's'}, choosing from the options below. Only one legendary action option can be used at a time and only at the end of another creature's turn. The creature regains spent legendary actions at the start of its turn.`;
 }

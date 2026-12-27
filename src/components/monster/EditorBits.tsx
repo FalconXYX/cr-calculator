@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { NumberField } from '../Fields.tsx';
+import { NumberField, PutBack } from '../Fields.tsx';
+import { ROWS_SHOWN, downloadFailed, watchDownloads } from '../../lib/catalog.ts';
 import { fill, shownPick } from '../../lib/linked.ts';
+import type { Undo } from '../../lib/undo.ts';
 import {
   ABILITIES, ABILITY_LABEL, ACTION_KINDS, ACTION_KIND_LABEL, PROFICIENCY_LABEL, kindOf, newEntryId, sign,
 } from '../../lib/statblock.ts';
@@ -34,6 +36,9 @@ export function Section({ title, count, open, onToggle, children }: SectionProps
     const e = el.getBoundingClientRect();
     const p = pane.getBoundingClientRect();
     if (e.top < p.top || e.bottom > p.bottom) pane.scrollTop += e.top - p.top;
+    /* On a phone the page scrolls instead, and a long section that shuts above
+       this one can take its header off the top of the screen. */
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView();
   }, [open]);
 
   return (
@@ -279,6 +284,8 @@ export function ChipPicker({ options, selected, onChange, custom }: ChipPickerPr
             value={draft}
             placeholder="Add…"
             onChange={(e) => setDraft(e.target.value)}
+            /* Text left in the box is added, as if by the button. */
+            onBlur={add}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
           />
           <button type="button" className="mini" onClick={add} disabled={!draft.trim()}>Add</button>
@@ -360,6 +367,8 @@ interface CatalogPickerProps {
   note?: string;
   /** An optional switch above the list, for widening what it searches. */
   toggle?: { label: string; on: boolean; onChange: (on: boolean) => void };
+  /** The list is not all here yet. */
+  isWaiting?: boolean;
 }
 
 /**
@@ -369,7 +378,9 @@ interface CatalogPickerProps {
  * hundreds is past the point where scrolling a select is any use at all, so
  * this is a box you type in and a list of what matched.
  */
-export function CatalogPicker({ placeholder, search, onPick, onClose, note, toggle }: CatalogPickerProps) {
+export function CatalogPicker({
+  placeholder, search, onPick, onClose, note, toggle, isWaiting,
+}: CatalogPickerProps) {
   const [query, setQuery] = useState('');
   const results = search ? search(query) : [];
 
@@ -398,12 +409,12 @@ export function CatalogPicker({ placeholder, search, onPick, onClose, note, togg
           {toggle.label}
         </label>
       )}
-      {!search && <Progress label="Fetching the catalogue" />}
+      {(!search || isWaiting) && <Fetching what={search ? 'The other creatures' : 'The list'} />}
       {search && !results.length && (
         <p className="mm-note">Nothing matches “{query}”.</p>
       )}
       <div className="mm-catalog-list">
-        {results.map((o) => (
+        {results.slice(0, ROWS_SHOWN).map((o) => (
           <button
             key={o.id}
             type="button"
@@ -414,6 +425,11 @@ export function CatalogPicker({ placeholder, search, onPick, onClose, note, togg
             {o.note && <span className="mm-catalog-note">{o.note}</span>}
           </button>
         ))}
+        {results.length > ROWS_SHOWN && (
+          <p className="mm-note">
+            Only the first {ROWS_SHOWN} are listed. Type more of a name to find the rest.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -451,6 +467,27 @@ export function Progress({ value, label }: { value?: number; label: string }) {
   );
 }
 
+/**
+ * A new page asks for the lists again, and after an update of the site it asks for the new ones.
+ * Without a connection it would be the browser's error page, so the site has to answer first.
+ */
+const tryAgain = (): void => {
+  fetch(location.href, { cache: 'no-store' })
+    .then((page) => { if (page.ok) location.reload(); }, () => {});
+};
+
+/** Stands in for a catalogue: a bar while it is on its way, and a way to ask again if it could not be fetched. */
+export function Fetching({ what = 'The list' }: { what?: string }) {
+  const hasFailed = useSyncExternalStore(watchDownloads, downloadFailed);
+  if (!hasFailed) return <Progress label="Fetching the catalogue" />;
+  return (
+    <p className="mm-note" role="alert">
+      {what} could not be fetched. Check your connection.{' '}
+      <button type="button" className="mini" onClick={tryAgain}>Try again</button>
+    </p>
+  );
+}
+
 /* ---------------- Entry list ---------------- */
 
 /** Where an entry list gets its browse button from. */
@@ -467,6 +504,11 @@ interface EntryListProps {
   sb: StatBlock;
   entries: Entry[];
   onChange: (next: Entry[]) => void;
+  /** A change that throws an entry or its text away, and what to say about it. */
+  onReplace: (next: Entry[], said: string) => void;
+  /** The way back from the last of those, while it stands. */
+  undo: Undo | null;
+  onPutBack: () => void;
   /** An entry's numbers put on another ability, or on none. */
   onPick: (entry: Entry, on: Ability | 'typed') => void;
   addLabel: string;
@@ -479,7 +521,8 @@ interface EntryListProps {
 }
 
 export function EntryList({
-  sb, entries, onChange, onPick, addLabel, namePlaceholder, textPlaceholder, kinded, catalog,
+  sb, entries, onChange, onReplace, undo, onPutBack, onPick,
+  addLabel, namePlaceholder, textPlaceholder, kinded, catalog,
 }: EntryListProps) {
   /* Which entry has the catalogue open under it, by id. One at a time: two
      open search boxes in a narrow column is a list you cannot read. */
@@ -489,7 +532,10 @@ export function EntryList({
   };
   /* What comes out of a list was written for some other monster, so its
      numbers are made this one's, and any ability picked for the old text goes. */
-  const replace = (i: number, entry: Entry) => patch(i, fill(entry, sb));
+  const replace = (i: number, entry: Entry) => {
+    const next = entries.map((e, j) => (i === j ? fill(entry, sb) : e));
+    onReplace(next, `Replaced ${entries[i]!.name.trim() || 'what was typed'}.`);
+  };
 
   const move = (i: number, by: number) => {
     const j = i + by;
@@ -503,6 +549,10 @@ export function EntryList({
 
   return (
     <div className="mm-entries">
+      {/* Here even when it is empty, like the one above the preview. */}
+      <p className="mm-note" role="status">
+        {undo && <>{undo.said} <PutBack undo={undo} onPutBack={onPutBack} /></>}
+      </p>
       {entries.map((e, i) => (
         <div className="mm-entry" key={e.id}>
           <div className="mm-entry-top">
@@ -524,7 +574,7 @@ export function EntryList({
             >↓</button>
             <button
               type="button" className="mini danger" title="Delete"
-              onClick={() => onChange(entries.filter((_, j) => j !== i))}
+              onClick={() => onReplace(entries.filter((_, j) => j !== i), `Deleted ${e.name.trim() || 'an entry'}.`)}
             >×</button>
           </div>
           {(kinded || catalog) && (

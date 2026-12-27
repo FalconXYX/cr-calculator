@@ -1,0 +1,336 @@
+Aboleth: CR 9, damage 24 + 36
+Adult Black Dragon: CR 15, damage 108/51/51 + 56
+Adult Blue Dragon: CR 16, damage 120/63/63 + 63
+Adult Brass Dragon: CR 15, damage 90/63/63 + 69
+Adult Bronze Dragon: CR 16, damage 110/63/63 + 63
+Adult Copper Dragon: CR 15, damage 108/63/63 + 66
+Adult Gold Dragon: CR 18, damage 132/63/63 + 63
+Adult Green Dragon: CR 16, damage 112/66/66 + 66
+Adult Red Dragon: CR 18, damage 118/54/54 + 54
+Adult Silver Dragon: CR 17, damage 108/63/63 + 63
+Adult White Dragon: CR 15, damage 108/51/51 + 51
+Air Elemental: CR 5, damage 28 + 0
+Allosaurus: CR 2, damage 15 + 0
+Ancient Black Dragon: CR 23, damage 134/78/78 + 85
+Ancient Blue Dragon: CR 25, damage 176/87/87 + 87
+Ancient Brass Dragon: CR 21, damage 116/78/78 + 88
+Ancient Bronze Dragon: CR 24, damage 164/81/81 + 81
+Ancient Copper Dragon: CR 23, damage 126/84/84 + 87
+Ancient Gold Dragon: CR 26, damage 142/84/84 + 84
+Ancient Green Dragon: CR 24, damage 154/81/81 + 81
+Ancient Red Dragon: CR 25, damage 182/87/87 + 87
+Ancient Silver Dragon: CR 25, damage 134/84/84 + 84
+Ancient White Dragon: CR 21, damage 126/72/72 + 72
+Animated Armor: CR 2, damage 10 + 0
+Animated Flying Sword: CR 1, damage 6 + 0
+Animated Object: CR 1, damage 0 + 0
+Animated Rug of Smothering: CR 2, damage 20 + 0
+Ankheg: CR 2, damage 28/13/13 + 0
+Ankylosaurus: CR 3, damage 18 + 0
+Ape: CR 1, damage 10 + 0
+Archelon: CR 4, damage 28 + 0
+Archmage: CR 13, damage 108 + 0
+Assassin: CR 9, damage 87 + 0
+Avatar of Death: CR 3, damage 11 + 0
+Awakened Shrub: CR 0, damage 1 + 0
+Awakened Tree: CR 1, damage 13 + 0
+Axe Beak: CR 1/8, damage 5 + 0
+Azer Sentinel: CR 2, damage 11 + 0
+Baboon: CR 0, damage 1 + 0
+Badger: CR 0, damage 1 + 0
+Balor: CR 16, damage 78 + 0
+Bandit: CR 1/4, damage 5 + 0
+Bandit Captain: CR 3, damage 16 + 0
+Barbed Devil: CR 6, damage 34 + 0
+Basilisk: CR 3, damage 17 + 0
+Bat: CR 0, damage 1 + 0
+Bearded Devil: CR 3, damage 20 + 0
+Behir: CR 12, damage 132/58/58 + 0
+Berserker: CR 1, damage 9 + 0
+Black Bear: CR 1/2, damage 10 + 0
+Black Dragon Wyrmling: CR 3, damage 44/14/14 + 0
+Black Pudding: CR 2, damage 17 + 0
+Blink Dog: CR 1/2, damage 5 + 0
+Blood Hawk: CR 1, damage 6 + 0
+Blue Dragon Wyrmling: CR 4, damage 42/22/22 + 0
+Boar: CR 1/4, damage 7 + 0
+Bone Devil: CR 9, damage 59 + 0
+Brass Dragon Wyrmling: CR 2, damage 28/7/7 + 0
+Bronze Dragon Wyrmling: CR 3, damage 32/16/16 + 0
+Brown Bear: CR 1, damage 12 + 0
+Bugbear Stalker: CR 3, damage 26 + 0
+Bugbear Warrior: CR 1/2, damage 9 + 0
+Bulette: CR 5, damage 34 + 0
+Camel: CR 1/8, damage 4 + 0
+Cat: CR 0, damage 1 + 0
+Centaur Trooper: CR 3, damage 25 + 0
+Chain Devil: CR 5, damage 31 + 0
+Chimera: CR 5, damage 62/35/35 + 0
+Chuul: CR 3, damage 18 + 0
+Clay Golem: CR 10, damage 48 + 0
+Cloaker: CR 3, damage 29 + 0
+Cloud Giant: CR 10, damage 56 + 0
+Cockatrice: CR 1/8, damage 3 + 0
+Commoner: CR 1/8, damage 2 + 0
+Constrictor Snake: CR 1/4, damage 7 + 0
+Copper Dragon Wyrmling: CR 2, damage 36/7/7 + 0
+Couatl: CR 5, damage 11 + 0
+Crab: CR 0, damage 1 + 0
+Crocodile: CR 1/4, damage 6 + 0
+Cultist: CR 1/4, damage 4 + 0
+Cultist Fanatic: CR 1/2, damage 13 + 0
+Darkmantle: CR 1, damage 6 + 0
+Death Dog: CR 1/2, damage 8 + 0
+Deer: CR 1/8, damage 2 + 0
+Deva: CR 10, damage 50 + 0
+Dire Wolf: CR 1, damage 8 + 0
+Djinni: CR 11, damage 57 + 0
+Doppelganger: CR 2, damage 22 + 0
+Draconic Spirit: CR 2, damage 0 + 0
+Draft Horse: CR 1, damage 6 + 0
+Dragon Turtle: CR 19, damage 112/90/90 + 0
+Dretch: CR 1/8, damage 4 + 0
+Drider: CR 6, damage 39 + 0
+Druid: CR 2, damage 20 + 0
+Dryad: CR 2, damage 8 + 0
+Dust Mephit: CR 1/4, damage 4 + 0
+Eagle: CR 1/8, damage 4 + 0
+Earth Elemental: CR 6, damage 28 + 0
+Efreeti: CR 13, damage 78 + 0
+Elephant: CR 5, damage 47 + 0
+Elk: CR 1, damage 9 + 0
+Erinyes: CR 12, damage 86 + 0
+Ettercap: CR 1/2, damage 14 + 0
+Ettin: CR 3, damage 28 + 0
+Fire Elemental: CR 4, damage 20 + 0
+Fire Giant: CR 10, damage 62 + 0
+Flesh Golem: CR 4, damage 34 + 0
+Flying Snake: CR 1/4, damage 6 + 0
+Frog: CR 0, damage 1 + 0
+Frost Giant: CR 8, damage 56 + 0
+Gargoyle: CR 2, damage 14 + 0
+Gelatinous Cube: CR 1, damage 20 + 0
+Ghast: CR 2, damage 16 + 0
+Ghost: CR 5, damage 38 + 0
+Ghoul: CR 1, damage 16 + 0
+Giant Ape: CR 7, damage 48/44/44 + 0
+Giant Badger: CR 1/4, damage 6 + 0
+Giant Bat: CR 1, damage 6 + 0
+Giant Boar: CR 2, damage 17 + 0
+Giant Centipede: CR 1/4, damage 4 + 0
+Giant Constrictor Snake: CR 2, damage 24 + 0
+Giant Crab: CR 1/2, damage 4 + 0
+Giant Crocodile: CR 4, damage 39 + 0
+Giant Eagle: CR 2, damage 16 + 0
+Giant Elk: CR 2, damage 21 + 0
+Giant Fire Beetle: CR 0, damage 1 + 0
+Giant Fly: CR 0, damage 0 + 0
+Giant Frog: CR 1/2, damage 5 + 0
+Giant Goat: CR 1, damage 11 + 0
+Giant Hyena: CR 1, damage 10 + 0
+Giant Insect: CR 1/2, damage 2 + 0
+Giant Lizard: CR 1/4, damage 6 + 0
+Giant Octopus: CR 1, damage 10 + 0
+Giant Owl: CR 1/4, damage 7 + 0
+Giant Rat: CR 1/2, damage 5 + 0
+Giant Scorpion: CR 3, damage 30 + 0
+Giant Seahorse: CR 1/2, damage 11 + 0
+Giant Shark: CR 5, damage 44 + 0
+Giant Spider: CR 2, damage 14 + 0
+Giant Toad: CR 1, damage 10 + 0
+Giant Venomous Snake: CR 1, damage 10 + 0
+Giant Vulture: CR 1, damage 9 + 0
+Giant Wasp: CR 1/2, damage 10 + 0
+Giant Weasel: CR 1/2, damage 5 + 0
+Giant Wolf Spider: CR 1, damage 10 + 0
+Gibbering Mouther: CR 1/2, damage 14/7/7 + 0
+Glabrezu: CR 12, damage 47 + 0
+Gladiator: CR 6, damage 33 + 0
+Gnoll Warrior: CR 1, damage 6 + 0
+Goat: CR 1/8, damage 2 + 0
+Goblin Boss: CR 4, damage 14 + 0
+Goblin Minion: CR 2, damage 4 + 0
+Goblin Warrior: CR 3, damage 7 + 0
+Gold Dragon Wyrmling: CR 4, damage 44/18/18 + 0
+Gorgon: CR 6, damage 34 + 0
+Gray Ooze: CR 1/2, damage 10 + 0
+Green Dragon Wyrmling: CR 4, damage 42/20/20 + 0
+Green Hag: CR 4, damage 22 + 0
+Grick: CR 1, damage 16 + 0
+Griffon: CR 2, damage 16 + 0
+Grimlock: CR 1, damage 8 + 0
+Guard: CR 1/2, damage 4 + 0
+Guard Captain: CR 4, damage 30 + 0
+Guardian Naga: CR 10, damage 78 + 0
+Half-Dragon: CR 5, damage 56/26/26 + 0
+Harpy: CR 1/4, damage 6 + 0
+Hawk: CR 1/2, damage 1 + 0
+Hell Hound: CR 3, damage 34/20/20 + 0
+Hezrou: CR 11, damage 45 + 0
+Hill Giant: CR 5, damage 36 + 0
+Hippogriff: CR 1, damage 14 + 0
+Hippopotamus: CR 3, damage 32 + 0
+Hobgoblin Captain: CR 3, damage 24 + 0
+Hobgoblin Warrior: CR 2, damage 12 + 0
+Homunculus: CR 0, damage 1 + 0
+Horned Devil: CR 13, damage 78 + 0
+Hunter Shark: CR 1, damage 14 + 0
+Hydra: CR 6, damage 10 + 0
+Hyena: CR 1/8, damage 3 + 0
+Ice Devil: CR 17, damage 81 + 0
+Ice Mephit: CR 1/2, damage 14/5/5 + 0
+Imp: CR 2, damage 13 + 0
+Incubus: CR 6, damage 48 + 0
+Invisible Stalker: CR 6, damage 36 + 0
+Iron Golem: CR 18, damage 110/72/72 + 0
+Jackal: CR 0, damage 1 + 0
+Killer Whale: CR 3, damage 21 + 0
+Knight: CR 4, damage 30 + 0
+Kobold Warrior: CR 1/2, damage 4 + 0
+Kraken: CR 21, damage 66 + 0
+Lamia: CR 3, damage 28 + 0
+Lemure: CR 1/8, damage 2 + 0
+Lich: CR 20, damage 93 + 53
+Lion: CR 1, damage 14 + 0
+Lizard: CR 0, damage 1 + 0
+Mage: CR 5, damage 48 + 0
+Magma Mephit: CR 1/2, damage 14/6/6 + 0
+Magmin: CR 1/2, damage 7 + 0
+Mammoth: CR 8, damage 65 + 0
+Manticore: CR 3, damage 21 + 0
+Marilith: CR 18, damage 117 + 0
+Mastiff: CR 1/8, damage 4 + 0
+Medusa: CR 5, damage 39 + 0
+Merfolk Skirmisher: CR 1/8, damage 5 + 0
+Merrow: CR 2, damage 22 + 0
+Mimic: CR 2, damage 16 + 0
+Minotaur of Baphomet: CR 3, damage 28/20/20 + 0
+Minotaur Skeleton: CR 2, damage 20 + 0
+Mule: CR 1/8, damage 4 + 0
+Mummy: CR 3, damage 36 + 0
+Mummy Lord: CR 15, damage 50 + 75
+Nalfeshnee: CR 17, damage 137 + 0
+Night Hag: CR 5, damage 26 + 0
+Nightmare: CR 2, damage 23 + 0
+Noble: CR 1/2, damage 5 + 0
+Ochre Jelly: CR 1/2, damage 12 + 0
+Octopus: CR 0, damage 1 + 0
+Ogre: CR 1, damage 13 + 0
+Ogre Zombie: CR 1, damage 13 + 0
+Oni: CR 7, damage 38 + 0
+Otherworldly Steed: CR 1/2, damage 0 + 0
+Otyugh: CR 4, damage 36 + 0
+Owl: CR 0, damage 1 + 0
+Owlbear: CR 3, damage 28 + 0
+Panther: CR 3, damage 6 + 0
+Pegasus: CR 1, damage 12 + 0
+Phase Spider: CR 3, damage 34 + 0
+Piranha: CR 1/2, damage 1 + 0
+Pirate: CR 1, damage 10 + 0
+Pirate Captain: CR 7, damage 45 + 13
+Pit Fiend: CR 21, damage 134 + 0
+Planetar: CR 16, damage 96 + 0
+Plesiosaurus: CR 1, damage 11 + 0
+Polar Bear: CR 2, damage 18 + 0
+Pony: CR 1/8, damage 4 + 0
+Priest: CR 2, damage 22 + 0
+Priest Acolyte: CR 1/4, damage 7 + 0
+Pseudodragon: CR 1, damage 8 + 0
+Pteranodon: CR 1/4, damage 6 + 0
+Purple Worm: CR 14, damage 73 + 0
+Quasit: CR 2, damage 5 + 0
+Rakshasa: CR 14, damage 93 + 0
+Rat: CR 0, damage 1 + 0
+Raven: CR 0, damage 1 + 0
+Red Dragon Wyrmling: CR 4, damage 48/24/24 + 0
+Reef Shark: CR 1, damage 7 + 0
+Remorhaz: CR 9, damage 32 + 0
+Rhinoceros: CR 2, damage 23 + 0
+Riding Horse: CR 1, damage 7 + 0
+Roc: CR 11, damage 56 + 0
+Roper: CR 5, damage 34 + 0
+Rust Monster: CR 1/4, damage 5 + 0
+Saber-Toothed Tiger: CR 5, damage 22 + 0
+Sahuagin Warrior: CR 2, damage 8 + 0
+Salamander: CR 5, damage 40 + 0
+Satyr: CR 1, damage 5 + 0
+Scorpion: CR 1/8, damage 4 + 0
+Scout: CR 1/2, damage 12 + 0
+Sea Hag: CR 1, damage 13/10/10 + 0
+Seahorse: CR 0, damage 0 + 0
+Shadow: CR 1, damage 5 + 0
+Shambling Mound: CR 5, damage 36 + 0
+Shield Guardian: CR 7, damage 36 + 0
+Shrieker Fungus: CR 0, damage 0 + 0
+Silver Dragon Wyrmling: CR 4, damage 36/18/18 + 0
+Skeleton: CR 1, damage 6 + 0
+Solar: CR 21, damage 118 + 33
+Specter: CR 1/2, damage 7 + 0
+Sphinx of Lore: CR 12, damage 70/42/42 + 42
+Sphinx of Valor: CR 17, damage 128 + 60
+Sphinx of Wonder: CR 2, damage 12 + 0
+Spider: CR 1/8, damage 3 + 0
+Spirit Naga: CR 9, damage 63 + 0
+Sprite: CR 2, damage 6 + 0
+Spy: CR 1/2, damage 12 + 0
+Steam Mephit: CR 1/2, damage 10/4/4 + 0
+Stirge: CR 1, damage 11 + 0
+Stone Giant: CR 8, damage 44 + 11
+Stone Golem: CR 10, damage 48 + 0
+Storm Giant: CR 14, damage 110/72/72 + 0
+Succubus: CR 5, damage 29 + 0
+Swarm of Bats: CR 1/4, damage 5 + 0
+Swarm of Crawling Claws: CR 2, damage 20 + 0
+Swarm of Insects: CR 1/4, damage 6 + 0
+Swarm of Piranhas: CR 1, damage 8 + 0
+Swarm of Rats: CR 1/8, damage 5 + 0
+Swarm of Ravens: CR 1/4, damage 5 + 0
+Swarm of Venomous Snakes: CR 2, damage 16 + 0
+Tarrasque: CR 30, damage 156/120/120 + 84
+Tiger: CR 3, damage 10 + 0
+Tough: CR 1, damage 6 + 0
+Tough Boss: CR 4, damage 26 + 0
+Treant: CR 6, damage 32 + 0
+Triceratops: CR 6, damage 56 + 0
+Troll: CR 5, damage 33 + 0
+Troll Limb: CR 1, damage 9 + 0
+Tyrannosaurus Rex: CR 7, damage 58 + 0
+Unicorn: CR 5, damage 20 + 27
+Vampire: CR 13, damage 49 + 45
+Vampire Familiar: CR 3, damage 24 + 0
+Vampire Spawn: CR 4, damage 31 + 0
+Venomous Snake: CR 1/4, damage 7 + 0
+Violet Fungus: CR 1/4, damage 8 + 0
+Vrock: CR 9, damage 40 + 0
+Vulture: CR 1/8, damage 2 + 0
+Warhorse: CR 1, damage 14 + 0
+Warhorse Skeleton: CR 1, damage 7 + 0
+Warrior Infantry: CR 1/4, damage 4 + 0
+Warrior Veteran: CR 3, damage 24 + 0
+Water Elemental: CR 4, damage 62/26/26 + 0
+Weasel: CR 1/2, damage 1 + 0
+Werebear: CR 5, damage 31 + 0
+Wereboar: CR 4, damage 34 + 0
+Wererat: CR 1, damage 14 + 0
+Weretiger: CR 3, damage 23 + 0
+Werewolf: CR 3, damage 23 + 0
+White Dragon Wyrmling: CR 3, damage 44/16/16 + 0
+Wight: CR 2, damage 20 + 0
+Will-o'-Wisp: CR 3, damage 11 + 0
+Winter Wolf: CR 3, damage 36/11/11 + 0
+Wolf: CR 1/2, damage 5 + 0
+Worg: CR 1, damage 7 + 0
+Wraith: CR 4, damage 21 + 0
+Wyvern: CR 6, damage 48 + 0
+Xorn: CR 5, damage 41 + 0
+Young Black Dragon: CR 8, damage 98/36/36 + 0
+Young Blue Dragon: CR 10, damage 110/51/51 + 0
+Young Brass Dragon: CR 7, damage 76/45/45 + 0
+Young Bronze Dragon: CR 9, damage 98/48/48 + 0
+Young Copper Dragon: CR 8, damage 80/45/45 + 0
+Young Gold Dragon: CR 11, damage 110/51/51 + 0
+Young Green Dragon: CR 9, damage 84/54/54 + 0
+Young Red Dragon: CR 11, damage 112/48/48 + 0
+Young Silver Dragon: CR 10, damage 98/45/45 + 0
+Young White Dragon: CR 7, damage 80/33/33 + 0
+Zombie: CR 1/8, damage 5 + 0

@@ -10,10 +10,11 @@
    anything interactive, pink marks a challenge rating, yellow flags the
    one thing you should be looking at.
 
-   Blue and pink each get two forms — a `-solid` for fills, where the pure
-   palette colour reads fine, and a text-safe form. The pure colours only
-   reach about 3:1 against ivory, which is short of the 4.5:1 that 12px
-   labels need, so the text form is shifted until it clears. */
+   Blue and pink each get two forms — a `-solid` for fills, and a text-safe
+   form. The pure colours only reach about 3:1 against ivory, which is short
+   of the 4.5:1 that 12px labels need, so the text form is shifted until it
+   clears. White on blue-bell falls short the same way, so the blue fills are
+   the first shade deeper that clears it, and the pure one marks the focus. */
 :root {
   --bg:          #dcdec9;
   --panel:       #f6f7eb;
@@ -34,8 +35,9 @@
   --sec-fg:      #f6f7eb;
 
   --accent:      #17699f;
-  --accent-solid:#2892d7;
+  --accent-solid:#227cb7;
   --accent-bg:   #ddeffb;
+  --focus:       #2892d7;
   --result:      #c22a42;
   --result-solid:#ff5d73;
   --result-bg:   #ffe3e7;
@@ -79,7 +81,7 @@
   --sec-fg:      #f6f7eb;
 
   --accent:      #63b5ee;
-  --accent-solid:#2892d7;
+  --accent-solid:#227cb7;
   --accent-bg:   #11293b;
   --result:      #ff8b9d;
   --result-solid:#ff5d73;
@@ -228,7 +230,7 @@ input[type="number"], input[type="search"], select {
 select { width: auto; max-width: 100%; font-family: var(--serif); text-align: left; }
 input[type="search"] { width: 100%; font-family: var(--serif); text-align: left; }
 input:focus-visible, select:focus-visible, button:focus-visible {
-  outline: 2px solid var(--accent-solid);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -320,6 +322,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   padding: 0 6px;
   border-radius: 8px;
   background: var(--head-line);
+  color: var(--head-fg);
   font-family: var(--mono);
   font-size: 12px;
   font-style: normal;
@@ -434,7 +437,7 @@ button.grouptoggle:hover { color: var(--text); background: var(--line-soft); }
   border-top: 1px solid var(--line);
   padding-bottom: max(5px, env(safe-area-inset-bottom, 0px));
 }
-.overall-lbl { font-size: 14.5px; font-weight: 700; font-style: italic; }
+.overall-lbl { font-size: 14.5px; font-weight: 700; font-style: italic; white-space: nowrap; }
 .overall-cr {
   font-family: var(--serif);
   font-size: 28px;
@@ -442,7 +445,11 @@ button.grouptoggle:hover { color: var(--text); background: var(--line-soft); }
   line-height: 1;
   color: var(--result-solid);
 }
-.overall-meta { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12.5px; opacity: .75; }
+.overall-meta { flex: 1 0 auto; font-family: var(--mono); font-size: 12.5px; opacity: .75; }
+/* The way back from Reset, Load or a vibe check. A long name is cut short
+   rather than wrapped: a second line would come out of the panes above. */
+.overall-undo { min-width: 0; }
+.overall-undo .mini { max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .flag {
   padding: 1px 6px;
@@ -534,6 +541,11 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   position: fixed;
   z-index: 60;
   width: min(300px, calc(100vw - 20px));
+  /* A long trait on a phone held sideways scrolls, rather than running off the
+     screen. The margin is the one placeNear keeps. */
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   padding: 9px 11px;
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -665,6 +677,8 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   background: var(--alt);
 }
 
+.mm-undo { display: none; }
+
 /* A scrollbar that keeps out of the way. Two things are wrong with the one
    the browser gives you here: it is drawn over the controls on a pane this
    narrow, and it does not fade. Declaring the WebKit pseudo-element is what
@@ -743,7 +757,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 }
 .mm-sec.open .mm-chev { background: var(--panel); color: var(--accent); transform: rotate(90deg); }
 .mm-sec-title { flex: 1; min-width: 0; }
-.mm-sec.open .pill { background: rgba(255, 255, 255, .28); color: #fff; }
+.mm-sec.open .pill { background: rgba(0, 0, 0, .2); color: #fff; }
 .mm-sec-head .pill { font-size: 12px; padding: 1px 8px; }
 
 /* A column with a real gap: stacked straight onto each other the fields read
@@ -797,7 +811,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   resize: vertical;
 }
 .mm-text:focus-visible, .mm-textarea:focus-visible {
-  outline: 2px solid var(--accent-solid);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -829,7 +843,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 
 /* The calculator's trait list is a fixed-height pane, so the bar stands in
    the space the line of text used to take rather than adding to it. */
-.trait-waiting { display: flex; align-items: center; min-height: 22px; padding: 0 2px; }
+.trait-waiting { display: flex; align-items: center; min-height: 22px; padding: 0 8px; }
 
 /* Deliberately small. This is a thing to glance at and ignore, not a thing to
    read, and it goes where a line of running commentary used to be. */
@@ -913,6 +927,8 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 /* ---- Entries ---- */
 
 .mm-entries { display: flex; flex-direction: column; gap: 10px; }
+/* The way back from × or a preset, in sight however far down the list it was. */
+.mm-entries > [role="status"] { position: sticky; top: 0; z-index: 1; margin: 0; padding: 5px 0; background: var(--alt); }
 .mm-entry { padding: 10px 11px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--panel); }
 .mm-entry-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 /* The calculator fits a hundred controls on one screen, so its buttons are
@@ -965,6 +981,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 /* A file input that reads as a button, since the real one is unstyleable. */
 .mm-pick { position: relative; overflow: hidden; display: inline-block; }
 .mm-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.mm-pick:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* ---- What was read out of pasted text ---- */
 
@@ -1042,7 +1059,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 }
 .mm-catalog-row:last-child { border-bottom: 0; }
 .mm-catalog-row:hover { background: var(--accent-bg); color: var(--accent); }
-.mm-catalog-row:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+.mm-catalog-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .mm-catalog-name { flex: 1 1 auto; min-width: 0; }
 .mm-catalog-note { flex: none; font-size: 12.5px; color: var(--muted); }
 
@@ -1203,7 +1220,8 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 .mm-tools .mm-note { flex: 1 1 100%; margin: 0; }
 /* Each thing it offers keeps to its own button. Empty, it takes no room. */
 .mm-tools [role="status"] { display: flex; flex-wrap: wrap; gap: 5px 12px; }
-.mm-tools [role="status"]:empty { position: absolute; }
+.mm-tools [role="status"]:empty, .mm-entries > [role="status"]:empty { position: absolute; padding: 0; }
+.mm-tools .mm-note .mini { white-space: normal; }
 
 /* One control, two states, so they read as a pair rather than two buttons. */
 .mm-cols { display: inline-flex; }
@@ -1220,7 +1238,8 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 @media (max-width: 860px) {
   .mm-panes { grid-template-columns: minmax(0, 1fr); }
   /* Stacked, a sticky form would sit on top of the block it is editing. */
-  .mm-editor { position: static; max-height: none; }
+  .mm-editor { position: static; max-height: none; overflow-y: visible; }
+  .mm-undo { display: block; margin: 0; padding: 9px 13px; border-bottom: 1px solid var(--line-soft); }
   .mm-preview { border-left: 0; border-top: 1px solid var(--line); }
 }
 
@@ -1230,6 +1249,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   .panes { grid-template-columns: minmax(0, 1fr); }
   .traits { border-left: 0; border-top: 1px solid var(--line); }
   .trait-list { max-height: 46vh; }
+  .overall { flex-wrap: wrap; }
 }
 
 @media (max-width: 850px) {
@@ -1246,6 +1266,8 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   .titlebar h1 { font-size: 16px; }
   .overall { flex-wrap: wrap; gap: 6px; }
   .overall-meta { flex-basis: 100%; order: 5; }
+  /* Beside the line above, which would otherwise lie over it and take the taps. */
+  .overall-undo { position: absolute; right: 10px; bottom: max(5px, env(safe-area-inset-bottom, 0px)); z-index: 1; max-width: 44%; }
   .overall-cr { font-size: 21px; }
   .cell { padding: 2px 5px; }
   .cell label, .cell > span { font-size: 11px; }

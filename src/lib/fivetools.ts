@@ -8,7 +8,7 @@
    through the reader to check that what comes back is what went in. */
 
 import {
-  ABILITIES, CONDITIONS, PROFICIENCY_MULTIPLIER, SKILLS, hitDice, kindOf, sign, slug,
+  ABILITIES, CONDITIONS, DAMAGE_TYPES, PROFICIENCY_MULTIPLIER, SKILLS, hitDice, kindOf, sign, slug,
 } from './statblock.ts';
 import type { Derived, Entry, SizeId, StatBlock } from './statblock.ts';
 
@@ -118,14 +118,22 @@ function alignmentCode(alignment: string): string[] {
   return [law, good];
 }
 
-const lower = (list: readonly string[]): string[] => list.map((x) => x.toLowerCase());
+const WORDS = new Set([...DAMAGE_TYPES, ...CONDITIONS].map((word) => word.toLowerCase()));
+
+/** A type or a condition as 5etools' word for it, and anything longer as text of its own. Its schema takes nothing else. */
+const defencesOf = (list: readonly string[]): (string | { special: string })[] =>
+  list.map((item) => (WORDS.has(item.toLowerCase()) ? item.toLowerCase() : { special: item }));
 
 function speedOf(sb: StatBlock): Record<string, unknown> {
   const out: Record<string, unknown> = { walk: sb.speeds.walk };
   for (const kind of ['burrow', 'climb', 'fly', 'swim'] as const) {
     if (sb.speeds[kind]) out[kind] = sb.speeds[kind];
   }
-  if (sb.speeds.hover) out['canHover'] = true;
+  if (sb.speeds.hover) {
+    out['canHover'] = true;
+    /* The flag is for its filters. The page prints only what is written beside the speed. */
+    if (sb.speeds.fly) out['fly'] = { number: sb.speeds.fly, condition: '(hover)' };
+  }
   return out;
 }
 
@@ -148,6 +156,12 @@ function languagesOf(sb: StatBlock): string[] {
   const list = [...sb.languages];
   list[list.length - 1] = `${list[list.length - 1]}; telepathy ${sb.telepathy} ft.`;
   return list;
+}
+
+/** "Humanoid (Goblinoid, Elf)" -> the type and its tags, told apart. */
+function typeOf(type: string): string | { type: string; tags: string[] } {
+  const [, base, tags] = /^([^(]+) \((.+)\)$/.exec(type) ?? [];
+  return base && tags ? { type: base, tags: tags.split(/, ?/) } : type;
 }
 
 const entriesOf = (list: readonly Entry[]): Record<string, unknown>[] =>
@@ -195,7 +209,7 @@ export function toFiveToolsMonster(
     name: sb.name || 'Unnamed',
     source: SOURCE_ID,
     size: [SIZE_CODE[sb.size]],
-    type: sb.type.toLowerCase(),
+    type: typeOf(sb.type.toLowerCase()),
     alignment: alignmentCode(sb.alignment),
     ac: sb.acNote ? [{ ac: sb.acValue, from: [sb.acNote] }] : [sb.acValue],
     hp: sb.showHitDice
@@ -212,10 +226,10 @@ export function toFiveToolsMonster(
   }
   if (Object.keys(saves).length) out['save'] = saves;
   if (Object.keys(skills).length) out['skill'] = skills;
-  if (sb.vulnerabilities.length) out['vulnerable'] = lower(sb.vulnerabilities);
-  if (sb.resistances.length) out['resist'] = lower(sb.resistances);
-  if (sb.damageImmunities.length) out['immune'] = lower(sb.damageImmunities);
-  if (sb.conditionImmunities.length) out['conditionImmune'] = lower(sb.conditionImmunities);
+  if (sb.vulnerabilities.length) out['vulnerable'] = defencesOf(sb.vulnerabilities);
+  if (sb.resistances.length) out['resist'] = defencesOf(sb.resistances);
+  if (sb.damageImmunities.length) out['immune'] = defencesOf(sb.damageImmunities);
+  if (sb.conditionImmunities.length) out['conditionImmune'] = defencesOf(sb.conditionImmunities);
   const senses = sensesOf(sb);
   if (senses.length) out['senses'] = senses;
   const languages = languagesOf(sb);

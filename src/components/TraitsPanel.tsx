@@ -6,7 +6,7 @@ import { TRAITS, STAT_TRAITS, NO_EFFECT_TRAITS, SPELLCASTING_NOTE } from '../lib
 import { loadTraits, plainName } from '../lib/catalog.ts';
 import type { CatalogTrait } from '../lib/catalog.ts';
 import type { Tier, Trait } from '../lib/types.ts';
-import { Progress } from './monster/EditorBits.tsx';
+import { Fetching } from './monster/EditorBits.tsx';
 
 /* Every name the panel already carries, so the catalogue below can leave them
    out. The same trait twice — once with what it does to the rating and once
@@ -58,7 +58,8 @@ function TraitRow({
 }: {
   trait: Trait;
   checked: boolean;
-  gated: boolean;
+  /** Why it does not count, for one that is ticked and does nothing. */
+  gated: string | undefined;
   value: number;
   onToggle: (on: boolean) => void;
   onSetValue: (n: number) => void;
@@ -124,16 +125,26 @@ export function TraitsPanel({
   /* A search that matches a hidden group opens it, so hits are never
      silently withheld. */
   const noEffectOpen = showNoEffect || q.length > 0;
-  const nothingFound =
-    !matches.stats.length && !matches.scoring.length
+  /* Not to be said before the big list is here to be searched. */
+  const nothingFound = manualTraits.length > 0
+    && !matches.stats.length && !matches.scoring.length
     && !matches.none.length && !matches.manual.length;
+
+  /* Worked out the way the engine's activeTraits does: of the ticked traits that
+     do the same job, the first on the list counts. */
+  const whyGated = (trait: Trait): string | undefined => {
+    if (!traits[trait.id]) return undefined;
+    if (trait.lowLevel && !tier.lowLevel) return 'Not applied at your current target CR range.';
+    const counted = trait.exclusive && TRAITS.find((t) => t.exclusive === trait.exclusive && traits[t.id]);
+    return counted && counted !== trait ? `Not applied, because ${counted.name} already counts.` : undefined;
+  };
 
   const renderTrait = (trait: Trait) => (
     <TraitRow
       key={trait.id}
       trait={trait}
       checked={Boolean(traits[trait.id])}
-      gated={Boolean(traits[trait.id] && trait.lowLevel && !tier.lowLevel)}
+      gated={whyGated(trait)}
       value={traitValues[trait.id] ?? trait.value?.def ?? 0}
       onToggle={(on) => onToggleTrait(trait.id, on)}
       onSetValue={(n) => onSetValue(trait.id, n)}
@@ -224,7 +235,7 @@ export function TraitsPanel({
         <div className="noeffect-group" id="manualGroup" hidden={!manualOpen}>
           {manualOpen && !manualTraits.length && (
             <div className="trait-waiting">
-              <Progress label="Fetching the catalogue" />
+              <Fetching />
             </div>
           )}
           {matches.manual.map((t) => (

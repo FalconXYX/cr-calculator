@@ -31,6 +31,14 @@
 </head>
 <body>
 <div id="root"></div>
+<!-- The app's patterns use look-behind, which Safari has had since 16.4. An older
+     one stops at the first of them and would leave the page blank. -->
+<script>
+  try { new RegExp('(?<!a)b'); } catch (e) {
+    document.getElementById('root').innerHTML = '<p style="margin: 24px">CR Calculator needs a newer browser. '
+      + 'On an iPhone or iPad, that means iOS 16.4 or later.</p>';
+  }
+</script>
 <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

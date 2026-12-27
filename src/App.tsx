@@ -1,13 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { compute, engineInput, tierById } from './lib/engine.ts';
 import type { CalcState, TierId } from './lib/types.ts';
-import { usePersistentState, readStored, watchStored, writeStored } from './hooks/usePersistentState.ts';
+import {
+  NOT_STORED, usePersistentState, readStored, watchStored, writeStored,
+} from './hooks/usePersistentState.ts';
 import { DEFAULTS, reviveState } from './lib/calcState.ts';
-import { PROFILE_KEY, dropProfile, putProfile, readProfiles } from './lib/sync.ts';
+import {
+  PROFILE_KEY, RENAMED_KEY, dropProfile, giveIds, lastRenamed, putProfile, savedProfiles,
+} from './lib/sync.ts';
+import type { Renamed } from './lib/sync.ts';
 import { useGoogleSync } from './hooks/useGoogleSync.ts';
 import { PopoverProvider } from './components/Popover.tsx';
 import { TitleBar } from './components/TitleBar.tsx';
 import { BaselineStrip } from './components/BaselineStrip.tsx';
+import { afterPress, followRenames, isStanding } from './lib/undo.ts';
+import { savedMonsters, shelfName } from './lib/library.ts';
+import { openRecords, renamedSince } from './lib/records.ts';
+import type { Open } from './lib/records.ts';
+import type { Press, Undo, Work } from './lib/undo.ts';
 import { vibeCheck } from './lib/vibeCheck.ts';
 import type { VibeReport } from './lib/vibeCheck.ts';
 import { StatsPanel } from './components/StatsPanel.tsx';
@@ -22,11 +32,42 @@ import { OverallBar } from './components/OverallBar.tsx';
 import { HowToUse } from './components/HowToUse.tsx';
 
 const STATE_KEY = 'cr-calc-state-v3';
-const THEME_KEY = 'cr-calc-theme';
+const THEME_KEY = 'cr-calc-theme-picked';
+/** Where the theme of the first visit was kept, whether or not anybody had picked it. */
+const OLD_THEME_KEY = 'cr-calc-theme';
 const REF_KEY = 'cr-calc-ref-open';
 const MONSTER_KEY = 'cr-calc-monster-open';
 const STATBLOCK_KEY = 'cr-calc-statblock-v1';
 const GUIDE_KEY = 'cr-calc-guide-seen';
+/** In sessionStorage: the saved records this tab's drafts were of when it was last left. */
+const OPEN_KEY = 'cr-calc-open';
+
+const shelves = () => ({ profiles: savedProfiles(), monsters: savedMonsters() });
+
+type Theme = 'light' | 'dark';
+
+const darkDevice = window.matchMedia('(prefers-color-scheme: dark)');
+const deviceTheme = (): Theme => (darkDevice.matches ? 'dark' : 'light');
+const watchDevice = (tell: () => void) => {
+  darkDevice.addEventListener('change', tell);
+  return () => { darkDevice.removeEventListener('change', tell); };
+};
+
+/**
+ * The theme somebody picked, or nothing while the page follows the device.
+ *
+ * A theme kept the old way counts as picked only where the device says
+ * otherwise, and is looked at once.
+ */
+function pickedTheme(): Theme | null {
+  const old = readStored<string | null>(OLD_THEME_KEY, null);
+  if (old !== null) {
+    if (old !== deviceTheme()) writeStored(THEME_KEY, old);
+    writeStored(OLD_THEME_KEY, null);
+  }
+  const picked = readStored<string | null>(THEME_KEY, null);
+  return picked === 'light' || picked === 'dark' ? picked : null;
+}
 
 /**
  * Whether the guide should open by itself on arrival.
@@ -46,6 +87,9 @@ function guideOnArrival(): boolean {
   return !regular;
 }
 
+/* Before anything can be saved, which would settle the ids of records from before there were any. */
+giveIds();
+
 export default function App() {
   const [state, setState] = usePersistentState<CalcState>(STATE_KEY, DEFAULTS, reviveState);
   const [search, setSearch] = useState('');
@@ -54,35 +98,29 @@ export default function App() {
 
   /* Chrome preferences live in their own keys, not the calculation state, so
      loading a profile does not yank the theme or the reference panel about. */
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = readStored<string | null>(THEME_KEY, null);
-    if (saved === 'light' || saved === 'dark') return saved;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  });
+  const [picked, setPicked] = useState(pickedTheme);
+  const device = useSyncExternalStore(watchDevice, deviceTheme);
+  const theme = picked ?? device;
   const [refOpen, setRefOpen] = useState(() => readStored<boolean>(REF_KEY, false));
   const [monsterOpen, setMonsterOpen] = useState(() => readStored<boolean>(MONSTER_KEY, false));
   const [statblock, setStatblock] = usePersistentState<StatBlock>(
     STATBLOCK_KEY, defaultStatBlock(), reviveStatBlock);
 
-  const [profiles, setProfiles] = useState<Record<string, CalcState>>(readProfiles);
+  const [profiles, setProfiles] = useState(savedProfiles);
   const [currentProfile, setCurrentProfile] = useState('');
 
   /* Profiles can now also change because another device or another tab
      changed them, so the shelf is read back whenever anything writes to it.
-     watchStored only hears this tab's writes; the storage event brings the
-     writes made in other tabs. */
-  useEffect(() => {
-    const refresh = (key: string | null) => {
-      if (key !== PROFILE_KEY) return;
-      const shelf = readProfiles();
+     What a sync renamed is followed by `follow`, further down. */
+  const follow = useRef<(renamed: Renamed[]) => void>(() => {});
+  useEffect(() => watchStored((key) => {
+    if (key === PROFILE_KEY) {
+      const shelf = savedProfiles();
       setProfiles(shelf);
-      setCurrentProfile((name) => (name && !shelf[name] ? '' : name));
-    };
-    const onStorage = (e: StorageEvent) => refresh(e.key);
-    window.addEventListener('storage', onStorage);
-    const unwatch = watchStored(refresh);
-    return () => { unwatch(); window.removeEventListener('storage', onStorage); };
-  }, []);
+      setCurrentProfile((name) => (shelf.some((p) => p.name === name) ? name : ''));
+    }
+    if (key === RENAMED_KEY) follow.current(lastRenamed());
+  }), []);
 
   const sync = useGoogleSync();
 
@@ -95,10 +133,12 @@ export default function App() {
     writeStored(GUIDE_KEY, true);
   }, []);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    writeStored(THEME_KEY, theme);
-  }, [theme]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  const switchTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setPicked(next);
+    writeStored(THEME_KEY, next);
+  };
 
   useEffect(() => { writeStored(REF_KEY, refOpen); }, [refOpen]);
   useEffect(() => { writeStored(MONSTER_KEY, monsterOpen); }, [monsterOpen]);
@@ -138,56 +178,112 @@ export default function App() {
 
   const result = useMemo(() => compute(engineInput(state)), [state]);
 
+  /* ---- The way back ---- */
+
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const page: Work = { calc: state, profile: currentProfile, report: vibeReport, sb: statblock };
+  const standing = isStanding(undo, page) ? undo : null;
+
+  const show = (work: Work) => {
+    setState(work.calc);
+    setCurrentProfile(work.profile);
+    setVibeReport(work.report);
+    setStatblock(work.sb);
+  };
+  /** Puts something else where there may be work, and offers the way back to it. */
+  const replace = (change: Partial<Work>, press: Press, said?: string) => {
+    const now = { ...page, ...change };
+    setUndo(afterPress(undo, page, now, press, said));
+    show(now);
+  };
+  const putBack = () => {
+    if (standing) show(standing.work);
+    setUndo(null);
+  };
+
+  follow.current = (renamed) => {
+    if (!renamed.length) return;
+    const next = followRenames(undo, page, renamed);
+    setUndo(next.undo);
+    show(next.now);
+  };
+
+  /* A tab that is left, for another page or unloaded to save memory, hears of
+     no rename until it is back. It notes which records it has open as it goes. */
+  const leave = useRef(() => {});
+  leave.current = () => {
+    const open = openRecords({ profiles: currentProfile, monsters: shelfName(statblock) }, shelves());
+    try { sessionStorage.setItem(OPEN_KEY, JSON.stringify(open)); } catch { /* as in writeAll */ }
+  };
+
+  useEffect(() => {
+    const comeBack = () => {
+      try {
+        const open = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? '[]') as Open[];
+        follow.current(renamedSince(open, shelves()));
+      } catch { /* blocked, or not what was left there */ }
+    };
+    const onHide = () => leave.current();
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      setProfiles(savedProfiles());
+      comeBack();
+    };
+    comeBack();
+    window.addEventListener('pagehide', onHide);
+    window.addEventListener('pageshow', onShow);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('pageshow', onShow);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, []);
+
   /* ---- Profiles ---- */
 
   const saveProfile = useCallback(() => {
-    const suggested = currentProfile || `Monster ${Object.keys(profiles).length + 1}`;
+    const suggested = currentProfile || `Monster ${profiles.length + 1}`;
     const name = window.prompt('Save this calculation as:', suggested)?.trim();
     if (!name) return;
     /* The suggested name can belong to a profile already on the shelf once an
        earlier one has been deleted, so replacing another profile is asked. */
-    if (profiles[name] && name !== currentProfile && !window.confirm(`Replace “${name}”?`)) return;
-    setProfiles(putProfile(name, state));
+    const isTaken = profiles.some((p) => p.name === name);
+    if (isTaken && name !== currentProfile && !window.confirm(`Replace “${name}”?`)) return;
+    if (!putProfile(name, state)) { window.alert(NOT_STORED); return; }
     setCurrentProfile(name);
   }, [currentProfile, profiles, state]);
 
-  const loadProfile = useCallback((name: string) => {
+  const loadProfile = (name: string) => {
     if (!name) { setCurrentProfile(''); return; }
     /* Read from storage, not the in-memory shelf, so a profile another tab
        saved since this one last refreshed is the one that loads. */
-    const saved = readProfiles()[name];
+    const saved = savedProfiles().find((p) => p.name === name);
     if (!saved) return;
-    setState(reviveState(saved));
-    setCurrentProfile(name);
+    replace({ calc: saved.state, profile: name }, 'calculator');
     setSearch('');
-  }, [setState]);
+  };
 
   const deleteProfile = useCallback(() => {
-    if (!currentProfile) return;
+    const saved = savedProfiles().find((p) => p.name === currentProfile);
+    if (!saved) return;
     if (!window.confirm(`Delete the profile “${currentProfile}”?`)) return;
-    setProfiles(dropProfile(currentProfile));
-    setCurrentProfile('');
+    dropProfile(saved.id);
   }, [currentProfile]);
 
-  /* Reads the block below and overwrites the calculator with it. */
-  /* Takes a block, so that something which has only just been read out of
-     pasted text can be scored without waiting a render for state to catch up. */
-  const runVibeCheck = useCallback((block?: StatBlock) => {
-    const { next, report } = vibeCheck(block ?? statblock, state);
-    setState(next);
-    setVibeReport(report);
-    setCurrentProfile('');
-  }, [statblock, state, setState]);
+  /** What the calculator says about a monster, and the report on how it got there. */
+  const scored = (sb: StatBlock): Partial<Work> => {
+    const { next, report } = vibeCheck(sb, state);
+    return { calc: next, report, profile: '' };
+  };
 
-  const reset = useCallback(() => {
-    setState(structuredClone(DEFAULTS));
-    setCurrentProfile('');
+  const reset = () => {
+    replace({ calc: structuredClone(DEFAULTS), report: null, profile: '' }, 'calculator');
     setSearch('');
-    setVibeReport(null);
-  }, [setState]);
+  };
 
   const profileNames = useMemo(
-    () => Object.keys(profiles).sort((a, b) => a.localeCompare(b)),
+    () => profiles.map((p) => p.name).sort((a, b) => a.localeCompare(b)),
     [profiles]);
 
   return (
@@ -198,9 +294,9 @@ export default function App() {
             tierId={state.tierId}
             onTier={(id: TierId) => set('tierId', id)}
             theme={theme}
-            onTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            onTheme={switchTheme}
             onReset={reset}
-            onVibeCheck={() => runVibeCheck()}
+            onVibeCheck={() => replace(scored(statblock), 'calculator')}
             profileNames={profileNames}
             currentProfile={currentProfile}
             onLoadProfile={loadProfile}
@@ -233,7 +329,7 @@ export default function App() {
             />
           </div>
 
-          <OverallBar result={result} />
+          <OverallBar result={result} undo={standing} onPutBack={putBack} />
         </div>
 
         {vibeReport && (
@@ -247,7 +343,12 @@ export default function App() {
           <MonsterMakerBody
             sb={statblock}
             onChange={setStatblock}
-            onScore={runVibeCheck}
+            /* Scored on the way in, or the Challenge line would go on printing
+               the last monster's rating. */
+            onLoad={(sb, name) => replace({ sb, ...scored(sb) }, 'load', `Loaded ${name}.`)}
+            onReplace={(sb, press, said) => replace({ sb }, press, said)}
+            undo={standing}
+            onPutBack={putBack}
             row={result.final.row}
             synced={sync.phase === 'ready' || sync.phase === 'working'}
           />

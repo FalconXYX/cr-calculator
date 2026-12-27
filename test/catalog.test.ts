@@ -5,9 +5,13 @@
    value landed in a vocabulary the app knows, and that a creature revived out
    of the data prints the numbers the book prints. */
 
+import { readFileSync, writeFileSync } from 'node:fs';
 import { done, is } from './helpers.ts';
 import * as S from '../src/lib/statblock.ts';
-import { MONSTER_BOOKS, fromMonsterBook, plainName, searchTemplates, searchTraits, templateBlock } from '../src/lib/catalog.ts';
+import {
+  MONSTER_BOOKS, ROWS_SHOWN, downloadFailed, fetchedOnce, fromMonsterBook, plainName, searchTemplates, searchTraits,
+  templateBlock, watchDownloads,
+} from '../src/lib/catalog.ts';
 import type { MonsterTemplate } from '../src/lib/catalog.ts';
 import { MONSTER_TRAITS } from '../src/data/monsterTraits.ts';
 import { MONSTER_TEMPLATES, PRUNED_AGAINST } from '../src/data/monsterTemplates.ts';
@@ -163,6 +167,8 @@ is('Fire Breath recharges on 5 or 6',
   red.entries.action.some((e) => e.name === 'Fire Breath (Recharge 5–6)'), true);
 is('Rend hits at +14',
   red.entries.action.find((e) => e.name === 'Rend')?.text.startsWith('Melee Attack Roll: +14'), true);
+is('a defence with a condition keeps it, in the words of the book',
+  templateBlock(byName('Archmage')).conditionImmunities.join(', '), 'Charmed (with Mind Blank)');
 is('its spellcasting is filed as an action',
   red.entries.action.some((e) => e.name === 'Spellcasting' && e.text.includes('At Will:')), true);
 
@@ -198,8 +204,7 @@ for (const t of ALL) {
   } catch { threw++; }
 }
 is('no creature in the book breaks it', threw, 0);
-is('and it gets an attack or a DC off nearly all of them', read / ALL.length > 0.95, true);
-is('- which is how many exactly', read, read);
+is(`and it gets an attack or a DC off nearly all of them (${read})`, read / ALL.length > 0.95, true);
 
 console.log('\n--- damage the book states as a choice ---');
 /* The creatures this was written for. Each of them used to have every
@@ -232,16 +237,15 @@ is('a balor swings both of its weapons', routineOf('Balor'), 78);
 is('a bandit uses one weapon, not both', routineOf('Bandit'), 5);
 
 console.log('\n--- scoring the whole book ---');
-/* Not a claim that the DMG procedure agrees with the designers — it does
-   not, and 2024 dragons come out low however carefully they are read. It is
-   a floor: a change that makes the reading worse will show up here. */
+/* What a creature calculates to is often not what its book prints. The designers have reasons of
+   their own, and a reading is never right or wrong by them. So these floors are only here for a
+   disaster, and sit well under the figures they print: counting one poison immunity as double the
+   hit points once cost twelve points. The scores further down catch every smaller change. */
 const rung = new Map(CR_TABLE.map((r) => [r.cr, r.i]));
 
-/* Split by book, because the two are different questions. The 2025 Monster
-   Manual is what the calculator is really aimed at and a drop there would be
-   a regression; the 2014 books and the adventure NPCs are full of creatures
-   whose whole threat is spellcasting, which the DMG procedure does not score
-   and never claimed to. */
+/* Split by book, because the 2014 books and the adventure NPCs are full of
+   creatures whose whole threat is spellcasting, which the DMG procedure does
+   not score and never claimed to. */
 const tally = new Map<string, { n: number; within1: number; exact: number; gap: number }>();
 let unrated = 0;
 let scored = 0;
@@ -275,50 +279,38 @@ const share = (key: string): number => {
 
 is('every creature scores without throwing', scored + unrated, ALL.length);
 is('and barely any lack a rating to compare against', unrated < 5, true);
-/* 81 as this is written. It was 86 while a CR adjustment stepped one rung
-   (1/8 + 1 = 1/4); adding it to the rating instead (1/8 + 1 = 1) rates thirty
-   small creatures here too high — the Guard, the Skeleton, the Hawk — and that
-   is the rule as asked for, so the floor moved with it. It sits just under the
-   figure, because a floor that a real regression also clears would not catch
-   it: counting a single poison immunity as a doubling of effective hit points
-   once cost twelve points here. */
-is('the 2025 Monster Manual lands within one rung four times in five',
-  share('xmm') >= 80, true);
-is('- which is what share exactly', share('xmm'), share('xmm'));
-/* 64 as this is written: up from 59 once the older Multiattack wordings were
-   read — "attacks twice with her talons" and the rest, which are how almost
-   everything outside the 2025 book is phrased — then 67, and back to 64 when
-   CR adjustments started adding to the rating rather than stepping a rung.
-   The floor sits just under it rather than at the 45 it started from, which
-   nothing could have failed.
-
-   Only with the vault open. Sealed, this bucket holds six creatures, and a
-   percentage of six is not a measurement — the old floor passed locked by
-   luck rather than by being met. */
+is(`the 2025 Monster Manual lands within one rung three times in four (${share('xmm')}%)`,
+  share('xmm') >= 75, true);
+/* Only with the vault open. Sealed, this bucket holds six creatures, and a
+   percentage of six is not a measurement. */
 if (unsealed) {
-  is('the older books and the adventure NPCs do worse, as they should',
+  is(`the older books and the adventure NPCs do worse, as they should (${share('rest')}%)`,
     share('rest') >= 63, true);
-  is('- and that share', share('rest'), share('rest'));
-  /* Two aggregate floors, because the per-book shares are rounded integers and
-     a change can move fifty creatures without moving either of them. Exact
-     agreement and mean gap are what notice that. */
   const everything = [...tally.values()].reduce((a, r) => ({
     n: a.n + r.n, within1: a.within1 + r.within1, exact: a.exact + r.exact, gap: a.gap + r.gap,
   }), { n: 0, within1: 0, exact: 0, gap: 0 });
-  is('the whole corpus agrees exactly better than a quarter of the time',
-    Math.round((everything.exact / everything.n) * 1000) / 10 >= 26, true);
-  is('- which is what share exactly',
-    Math.round((everything.exact / everything.n) * 1000) / 10,
-    Math.round((everything.exact / everything.n) * 1000) / 10);
-  /* 1.501 as this is written, 1.433 before CR adjustments added to the rating. */
-  is('and the mean gap stays near a rung and a half',
-    Math.round((everything.gap / everything.n) * 1000) / 1000 <= 1.52, true);
-  is('- which is what it is exactly',
-    Math.round((everything.gap / everything.n) * 1000) / 1000,
-    Math.round((everything.gap / everything.n) * 1000) / 1000);
+  const exact = Math.round((everything.exact / everything.n) * 1000) / 10;
+  is(`the whole corpus agrees exactly better than a quarter of the time (${exact}%)`, exact >= 26, true);
+  const gap = Math.round((everything.gap / everything.n) * 1000) / 1000;
+  is(`and the mean gap stays near a rung and a half (${gap})`, gap <= 1.52, true);
 } else {
   console.log('skip  the non-XMM share needs BESTIARY_PASSWORD; six creatures is not a sample');
 }
+
+console.log('\n--- what each open creature scores ---');
+/* Fails on any change, right or wrong. When every line it prints is meant, SAVE_SCORES=1 keeps them. */
+const scoresFile = new URL('./fixtures/scores.txt', import.meta.url);
+const scores = MONSTER_TEMPLATES.map((t) => {
+  const { next } = vibeCheck(templateBlock(t), blank);
+  const rounds = next.primary.slice(0, next.roundCount).join('/');
+  return `${t.name}: CR ${compute(engineInput(next)).final.row.cr}, damage ${rounds} + ${next.extraDamage}`;
+});
+if (process.env['SAVE_SCORES']) writeFileSync(scoresFile, `${scores.join('\n')}\n`);
+const kept = readFileSync(scoresFile, 'utf8').trimEnd().split('\n');
+is('the same as last time', [
+  ...scores.filter((line) => !kept.includes(line)),
+  ...kept.filter((line) => !scores.includes(line)).map((line) => `was ${line}`),
+].join(' | '), '');
 
 console.log('\n--- and Roll20 still takes them ---');
 const r20 = toRoll20(red, rd);
@@ -361,10 +353,9 @@ console.log('\n--- and Foundry takes them ---');
   is('every entry sits under its own heading', misfiled, 0);
   is('no two ids in a creature clash', clashes, 0);
   /* Every one of both as this is written, with and without the password. */
-  is('attacks come out rollable 99 times in 100', Math.floor((attacksRead / attacks) * 100) >= 99, true);
-  is('- which is how many exactly', `${attacksRead} of ${attacks}`, `${attacksRead} of ${attacks}`);
-  is('and so do saves', Math.floor((savesRead / saves) * 100) >= 99, true);
-  is('- which is how many exactly', `${savesRead} of ${saves}`, `${savesRead} of ${saves}`);
+  is(`attacks come out rollable 99 times in 100 (${attacksRead} of ${attacks})`,
+    Math.floor((attacksRead / attacks) * 100) >= 99, true);
+  is(`and so do saves (${savesRead} of ${saves})`, Math.floor((savesRead / saves) * 100) >= 99, true);
 }
 
 console.log('\n--- searching ---');
@@ -378,8 +369,19 @@ is('nonsense finds nothing', searchTemplates(ALL, 'zzzqqq').length, 0);
 is('an empty query shows the head of the list',
   searchTemplates(ALL, '', 5).length, 5);
 is('the limit is honoured', searchTemplates(ALL, 'a', 7).length, 7);
+is('which is one more than a list shows, so that it can say there are others',
+  searchTemplates(ALL, '').length, ROWS_SHOWN + 1);
 is('traits search the same way',
   searchTraits(MONSTER_TRAITS, 'pack tactics')[0]!.name, 'Pack Tactics');
+
+console.log('\n--- a list that could not be fetched ---');
+{
+  let told = 0;
+  watchDownloads(() => { told += 1; });
+  void fetchedOnce(() => Promise.reject(new Error('no connection')))();
+  await new Promise((soon) => { setTimeout(soon); });
+  is('is said not to be there, to whoever waits for it', `${downloadFailed()}, ${told}`, 'true, 1');
+}
 
 console.log('\n--- monster books against adventures ---');
 const books = ALL.filter(fromMonsterBook);

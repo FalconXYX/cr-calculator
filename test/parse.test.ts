@@ -772,8 +772,10 @@ const wrapped2 = parseStatBlock([
   'Saving Throws', 'Int +6, Wis +4',
   'Challenge 6 (2,300 XP)', 'Proficiency Bonus +3', '',
   'Dagger. Melee Attack Roll: +5 to hit. Hit: 4 (1d4 + 2) Piercing damage.',
-].join('\n')).block;
-is('a label alone on its line still finds its value', wrapped2.saves.join(','), 'int,wis');
+].join('\n'));
+is('a label alone on its line still finds its value', wrapped2.block.saves.join(','), 'int,wis');
+is('"Neutral" alone is True Neutral, and nothing to report',
+  `${wrapped2.block.alignment}, ${wrapped2.report.unsure.length}`, 'True Neutral, 0');
 
 /* The picture path: the image exporter lays each paragraph of an entry out
    separately, so a screenshot returns them with no name in front of the
@@ -1521,9 +1523,24 @@ for (const [label, render] of [['plain text', toPlainText], ['markdown', toMarkd
   }
   const share = Math.round((same / ALL.length) * 100);
   is(`${label}: armour and hit points come back exactly`, acHp, ALL.length);
-  is(`${label}: the rating survives the trip for at least 19 in 20`, share >= 95, true);
-  is(`${label}: - which share exactly`, share, share);
+  is(`${label}: the rating survives the trip for at least 19 in 20 (${share}%)`, share >= 95, true);
 }
+
+console.log('\n--- a type with a tag, and an alignment with no word for it ---');
+const kobold = parseStatBlock(['Kobold Scout', 'Small Humanoid (Kobold), any non-lawful alignment', 'Armor Class 12',
+  'Hit Points 5 (2d6 \u2013 2)', 'Speed 30 ft.',
+  'STR 7 (-2) DEX 15 (+2) CON 9 (-1) INT 8 (-1) WIS 7 (-2) CHA 8 (-1)', 'Challenge 1/8',
+  'Actions', 'Dagger. Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 4 (1d4 + 2) piercing damage.',
+].join('\n'));
+is('the tag is kept', kobold.block.type, 'Humanoid (Kobold)');
+is('the alignment is reported', kobold.report.unsure[0],
+  '"any non-lawful alignment" isn\'t an alignment the editor has, so it\'s set to True Neutral');
+is('and one entry is one entry', kobold.report.took.at(-1), '1 trait or action');
+const typed = (line: string) => parseStatBlock(`Werewolf\n${line}\nArmor Class 11\nHit Points 58\nSpeed 30 ft.`);
+is('a tag with a comma in it is not an alignment', typed('Medium humanoid (human, shapechanger)').report.unsure.join(), '');
+const started = performance.now();
+typed(`Medium beast ${'a'.repeat(100_000)}`);
+is('and a type 100,000 letters long holds nothing up', performance.now() - started < 2000, true);
 
 console.log('\n--- what the vibe check reads off a block ---');
 const githzerai = parseStatBlock(['Githzerai', 'Medium Humanoid, Lawful Neutral', 'Armor Class 14',

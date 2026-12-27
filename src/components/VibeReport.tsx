@@ -42,6 +42,9 @@ function Column({ title, note, lines, tone }: ColumnProps) {
   );
 }
 
+/** Reports that have been brought into view. One that "Put back" returns is not news. */
+const seen = new WeakSet<VibeReport>();
+
 interface Props {
   report: VibeReport;
   onDismiss: () => void;
@@ -65,6 +68,8 @@ export function VibeReportPanel({ report, onDismiss }: Props) {
      bring it into view — the least that will do it, which keeps as much of
      the calculator on screen as will fit alongside. */
   useEffect(() => {
+    if (seen.has(report)) return;
+    seen.add(report);
     ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [report]);
 

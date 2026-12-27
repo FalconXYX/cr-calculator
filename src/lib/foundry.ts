@@ -28,10 +28,11 @@
 
 import {
   ABILITIES, CONDITIONS as CONDITION_NAMES, CREATURE_TYPES as TYPE_NAMES,
-  DAMAGE_TYPES as DAMAGE_NAMES, PROFICIENCY_MULTIPLIER, SKILLS, TOKEN_SQUARES, kindOf, slug,
+  DAMAGE_TYPES as DAMAGE_NAMES, PROFICIENCY_MULTIPLIER, SKILLS, TOKEN_SQUARES, damageTypesIn, kindOf, slug,
 } from './statblock.ts';
 import type { Ability, Derived, Entry, EntrySection, SizeId, StatBlock } from './statblock.ts';
 import { CR_TABLE } from './crTable.ts';
+import { DICE_TO_ROLL, damageIn, toNumber } from './damageText.ts';
 
 /** The dnd5e release this shape was read from. */
 const FOUNDRY_SYSTEM_VERSION = '6.1.2';
@@ -66,11 +67,6 @@ const LANGUAGE_KEY: Record<string, string> = {
   infernal: 'infernal', primordial: 'primordial', aquan: 'aquan', auran: 'auran',
   ignan: 'ignan', terran: 'terran', sylvan: 'sylvan', undercommon: 'undercommon',
   "thieves' cant": 'cant', 'thieves’ cant': 'cant',
-};
-
-const ABILITY_BY_NAME: Record<string, Ability> = {
-  strength: 'str', dexterity: 'dex', constitution: 'con',
-  intelligence: 'int', wisdom: 'wis', charisma: 'cha',
 };
 
 /** Icons from Foundry's core library — the ones the SRD monsters use. */
@@ -130,9 +126,6 @@ export function crNumber(cr: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** dnd5e derives an NPC's proficiency bonus from its rating, never below +2. */
-export const proficiencyForCr = (cr: number): number => Math.floor((Math.max(cr, 1) + 7) / 4);
-
 /** Known words go in as keys, anything else as custom text. */
 function traitList(list: readonly string[], known: (k: string) => string | null) {
   const value: string[] = [];
@@ -146,10 +139,24 @@ function traitList(list: readonly string[], known: (k: string) => string | null)
   return { value, custom: custom.join('; ') };
 }
 
-const damageTraits = (list: readonly string[]) => ({
-  bypasses: [] as string[],
-  ...traitList(list, (k) => (DAMAGE_TYPES.includes(k) ? k : null)),
-});
+/* "…from nonmagical attacks that aren't silvered", and dnd5e's keys for what gets past that. It has
+   none for cold iron and the like, so an exception with any other word in it stays text. */
+const NONMAGICAL = new RegExp(
+  '(?: damage)? (?:from|that is) non-?magic(?:al)?(?: (?:attack|weapon|source)s?)?'
+  + '(?: (?:that|not|made)(?: (?:that|aren[\'\u2019]?t|are|not|made|with|from|of|or|silver(?:ed)?|adamantine|weapons?|attacks?))*)?\\.?$', 'i');
+const GETS_PAST = { ada: /non-?magic.*adamant/i, mgc: /non-?magic/i, sil: /non-?magic.*silver/i };
+const TYPE_WORDS = new RegExp(`\\b(?:${DAMAGE_TYPES.join('|')}|and|or|damage|non-?magical)\\b|[\\s,/&]+`, 'gi');
+
+/** Damage types go in as keys, and a condition as what gets past them. "All damage except radiant" stays text. */
+function damageTraits(list: readonly string[]) {
+  const isTypes = (item: string): boolean => !item.replace(NONMAGICAL, '').replace(TYPE_WORDS, '');
+  const types = list.filter(isTypes).join(' ');
+  return {
+    bypasses: Object.entries(GETS_PAST).filter(([, words]) => words.test(types)).map(([key]) => key),
+    value: lower(damageTypesIn(types)),
+    custom: list.filter((item) => !isTypes(item)).join('; '),
+  };
+}
 
 /* ---------------- Reading an entry's mechanics ---------------- */
 
@@ -162,13 +169,6 @@ export interface DamagePart {
   scaling: { number: number };
 }
 
-const TYPE_WORD = `(${DAMAGE_TYPES.join('|')})`;
-/** "13 (1d10 + 8) Slashing damage", or a flat "1 Piercing damage". */
-const DAMAGE_TERM = new RegExp(
-  `(?:\\d+\\s*)?\\(\\s*(\\d+)\\s*d\\s*(\\d+)\\s*(?:([+-])\\s*(\\d+))?\\s*\\)\\s*(?:${TYPE_WORD}\\b)?`
-  + `|\\b(\\d+)\\s+${TYPE_WORD}\\s+damage\\b`,
-  'gi');
-
 /**
  * The damage one clause deals, as dnd5e damage parts.
  *
@@ -178,28 +178,16 @@ const DAMAGE_TERM = new RegExp(
  * 7 (2d6) Poison damage") belongs to a save of its own.
  */
 export function damageParts(clause: string): DamagePart[] {
-  const sentence = clause.split(/\.(?:\s|$)/)[0] ?? '';
-  const parts: DamagePart[] = [];
-  let cursor = 0;
-  for (const m of sentence.matchAll(DAMAGE_TERM)) {
-    const joiner = sentence.slice(cursor, m.index ?? 0);
-    if (parts.length && /\bor\b/i.test(joiner)) break;
-    cursor = (m.index ?? 0) + m[0].length;
-    if (m[6] !== undefined) {
-      parts.push({
-        number: null, denomination: null, bonus: '', types: [m[7]!.toLowerCase()],
-        custom: { enabled: true, formula: m[6] }, scaling: { number: 1 },
-      });
-      continue;
-    }
-    const mod = m[4] ? `${m[3] === '-' ? '-' : ''}${m[4]}` : '';
-    parts.push({
-      number: Number(m[1]), denomination: Number(m[2]), bonus: mod,
-      types: m[5] ? [m[5].toLowerCase()] : [],
-      custom: { enabled: false, formula: '' }, scaling: { number: 1 },
-    });
-  }
-  return parts;
+  const all = damageIn(clause.split(/\.(?:\s|$)/)[0] ?? '', DICE_TO_ROLL);
+  const or = all.findIndex(({ joiner }, i) => i > 0 && /\bor\b/i.test(joiner));
+  return all.slice(0, or < 0 ? undefined : or).map(({ dice, average, type }) => ({
+    number: dice?.count ?? null,
+    denomination: dice?.size ?? null,
+    bonus: dice?.plus ? String(dice.plus) : '',
+    types: type ? [type] : [],
+    custom: { enabled: !dice, formula: dice ? '' : String(average) },
+    scaling: { number: 1 },
+  }));
 }
 
 export interface AttackReading {
@@ -210,15 +198,18 @@ export interface AttackReading {
   damage: DamagePart[];
 }
 
-/* "Melee Attack Roll: +14" (2024) and "Melee Weapon Attack: +5 to hit" (2014). */
-const ATTACK_2024 = /\b(Melee or Ranged|Melee|Ranged) Attack Roll:\s*([+-]?\d+)/i;
-const ATTACK_2014 = /\b(Melee or Ranged|Melee|Ranged)(?: Weapon| Spell)? Attack:\s*([+-]?\d+) to hit/i;
+/* "Melee Attack Roll: +14" (2024), "Melee Weapon Attack: +5 to hit" (2014) and homebrew's "MWA: +10". */
+const ATTACKS: readonly RegExp[] = [
+  /\b(Melee or Ranged|Melee|Ranged) Attack Roll:\s*([+\-\u2013\u2212]?\d+)/i,
+  /\b(Melee or Ranged|Melee|Ranged)(?: Weapon| Spell)? Attack:\s*([+\-\u2013\u2212]?\d+) to hit/i,
+  /\b([MR])[WS]A:?\s*([+\-\u2013\u2212]\d+)/,
+];
 
 export function readAttack(text: string): AttackReading | null {
-  const m = ATTACK_2024.exec(text) ?? ATTACK_2014.exec(text);
+  const m = ATTACKS.map((pattern) => pattern.exec(text)).find(Boolean);
   if (!m) return null;
-  const kind: 'melee' | 'ranged' = /^ranged$/i.test(m[1]!) ? 'ranged' : 'melee';
-  const bonus = parseInt(m[2]!, 10);
+  const kind: 'melee' | 'ranged' = /^r/i.test(m[1]!) ? 'ranged' : 'melee';
+  const bonus = toNumber(m[2]!);
   const reach = /\breach\s+(\d+)\s*ft/i.exec(text);
   const range = /\brange\s+(\d+)(?:\/\d+)?\s*ft/i.exec(text);
   const hit = /\bHit:\s*/i.exec(text);
@@ -243,20 +234,21 @@ export interface SaveReading {
 }
 
 const SAVE_2024 = /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw:\s*DC\s*(\d+)/i;
-const SAVE_2014 = /\bDC\s*(\d+)\s+(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i;
+/** "DC 15 Dexterity saving throw", or homebrew's "DC 15 Dex save". */
+const SAVE_2014 = /\bDC\s*(\d+)\s+(str|dex|con|int|wis|cha)[a-z]* sav(?:e|ing throw)/i;
 
 export function readSave(text: string): SaveReading | null {
-  let ability: Ability;
+  let ability: string;
   let dc: number;
   let from: number;
   const modern = SAVE_2024.exec(text);
   const older = SAVE_2014.exec(text);
   if (modern && (!older || modern.index <= older.index)) {
-    ability = ABILITY_BY_NAME[modern[1]!.toLowerCase()]!;
+    ability = modern[1]!;
     dc = parseInt(modern[2]!, 10);
     from = modern.index;
   } else if (older) {
-    ability = ABILITY_BY_NAME[older[2]!.toLowerCase()]!;
+    ability = older[2]!;
     dc = parseInt(older[1]!, 10);
     from = older.index;
   } else {
@@ -273,9 +265,9 @@ export function readSave(text: string): SaveReading | null {
     emanation: 'radius', cone: 'cone', sphere: 'sphere', line: 'line', cube: 'cube', cylinder: 'cylinder',
   };
   return {
-    ability,
+    ability: ability.slice(0, 3).toLowerCase() as Ability,
     dc,
-    onSave: /\bSuccess:\s*Half\b|\bhalf as much\b/i.test(rest) ? 'half' : 'none',
+    onSave: /\bSuccess:\s*Half\b|\bhalf (?:as much|that on a success|(?:the )?damage(?! (?:dealt|done|from)))\b/i.test(rest) ? 'half' : 'none',
     area: area ? { type: areaType[area[3]!.toLowerCase()]!, size: area[1]!, width: area[2] ?? '' } : null,
     damage: damageParts(clause),
   };
@@ -511,7 +503,7 @@ export function toFoundry(sb: StatBlock, d: Derived, options: FoundryOptions = {
   /* dnd5e works the proficiency bonus out from the rating. When the block's
      own disagrees, the difference rides on each proficient save and skill so
      the sheet still shows the numbers the block prints. */
-  const drift = d.pb - proficiencyForCr(cr);
+  const drift = d.pb - d.crPb;
   const extra = (n: number): string => (n === 0 ? '' : String(n));
 
   const abilities = Object.fromEntries(ABILITIES.map((a) => {

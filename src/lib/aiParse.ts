@@ -61,7 +61,7 @@ const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10)
 export const spentToday = (now: number = Date.now()): boolean =>
   readStored<string>(SPENT_KEY, '') === utcDay(now);
 
-const markSpent = (now: number): void => writeStored(SPENT_KEY, utcDay(now));
+const markSpent = (now: number) => writeStored(SPENT_KEY, utcDay(now));
 
 /* ---------------- Reading the model's answer ---------------- */
 

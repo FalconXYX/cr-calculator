@@ -24,25 +24,100 @@
  * extra dice on a critical hit as though the creature dealt them every round.
  */
 const DAMAGE_TYPE = '(?:Acid|Bludgeoning|Cold|Fire|Force|Lightning|Necrotic|Piercing|Poison|Psychic|Radiant|Slashing|Thunder)';
-export const DICE = new RegExp(
-  '(?:(\\d+)\\s*)?\\(\\s*(\\d+)\\s*d\\s*(\\d+)\\s*(?:([+\\-\u2013\u2212])\\s*(\\d+))?(?:(?!\\d+\\s*d\\s*\\d)[^)])*\\)'
-  + `|(?<=\\b(?:Hit|Failure):\\s|\\bplus\\s)(\\d+)(?=\\s+(?:${DAMAGE_TYPE}\\s+)?damage\\b)`,
+const dicePattern = (rest: string, flat: string): RegExp => new RegExp(
+  '(?:(?<!\\d)(\\d+)\\s*)?\\(\\s*(\\d+)\\s*d\\s*(\\d+)\\s*(?:([+\\-\u2013\u2212])\\s*(\\d+))?'
+  + `${rest}\\)|${flat}`,
   /* Case-blind: homebrew writes "cold damage" and "2D8" as often as the
      books write "Cold damage" and "2d8". */
   'gi');
+export const DICE = dicePattern(
+  '(?:(?!\\d{1,4}\\s*d\\s*\\d)[^)])*',
+  `(?<=\\b(?:Hit|Failure):\\s|\\bplus\\s)(\\d+)(?=\\s+(?:${DAMAGE_TYPE}\\s+)?damage\\b)`);
+/**
+ * The same, where they are to be rolled and not only averaged: "(1d8 + 1d4 + 3)" is more than one
+ * roll can hold. A clause that deals damage needs no lead-in: "taking 100 necrotic damage".
+ */
+export const DICE_TO_ROLL = dicePattern('[a-z\\s]*', `\\b(\\d+)(?=\\s+${DAMAGE_TYPE}\\s+damage\\b)`);
 
-/** What one expression averages to. A stated average wins over the dice. */
-function averageOf(m: RegExpMatchArray): number {
-  /* The flat branch first: it is the only group set when it matched, and the
-     dice branch's groups are all undefined behind it. */
-  if (m[6] !== undefined) return parseInt(m[6], 10);
-  if (m[1] !== undefined) return parseInt(m[1], 10);
-  const count = parseInt(m[2]!, 10);
-  const size = parseInt(m[3]!, 10);
-  /* Anything but a plus is a minus: Word and Google Docs turn "-" into an
-     en dash, and typeset blocks print a true minus sign. */
-  const mod = m[5] ? parseInt(m[5], 10) * (m[4] === '+' ? 1 : -1) : 0;
-  return Math.max(0, Math.floor((count * (size + 1)) / 2) + mod);
+/** The type is the first word after the dice, inside the brackets or out. */
+const TYPE_OF = new RegExp(`^[\\d\\s()d+\\-\u2013\u2212]*(${DAMAGE_TYPE})\\b`, 'i');
+
+/** Dice with no brackets round them, as homebrew writes "2d6 + 4 slashing damage". */
+const BARE_DICE = new RegExp(
+  '(?<![\\d(+] ?)\\d+d\\d+(?:\\s*[+\\-\u2013\u2212]\\s*\\d+)?'
+  + `(?=\\s+(?:(?:${DAMAGE_TYPE}|magical|extra|or|and|points|of)[\\s,]+)*damage\\b(?! type))`, 'gi');
+
+/** The same text with the brackets the books print. */
+const withBrackets = (text: string): string => text.replace(BARE_DICE, '($&)');
+
+/** An en dash or a minus sign is a minus, and Number reads neither. */
+export const toNumber = (digits: string): number => Number(digits.replace(/[\u2013\u2212]/, '-'));
+
+/* ---------------- Which dice are damage ---------------- */
+
+/** "Regains 10 (3d6) Hit Points", or "gains 5 (1d10) temporary hp". A target that "loses" or "takes" them is hurt. */
+const isHealing = (before: string, after: string): boolean =>
+  /^\s*(?:temporary )?(?:hit ?points?|hp)\b/i.test(after) && !/\b(?:los|tak)\w+ $/i.test(before);
+
+/** "Reduces the damage by 9 (1d12 + 3)", "its hit point maximum decreases by 10 (3d6)", "subtracts 3 (1d6)". */
+const isPrevented = (before: string): boolean =>
+  /\b(?:(?:reduc|decreas)\w*\b[^.]* by|subtracts?) $/i.test(before);
+
+/** "Poisoned for 5 (1d10) minutes". */
+const isTime = (after: string): boolean => /^\s*(?:turn|round|minute|hour|day|week|month|year)s?\b/i.test(after);
+
+/** "Rolled a 20 on the attack roll, … Such a creature takes an extra 27 (6d8)": one hit in twenty. */
+const ONLY_ON_A_20 = /\broll(?:s|ed) an? (?:natural )?20\b|\bcritical hit\b/i;
+
+/** How far back those look, in characters: "reduces the damage it takes from the attack by" is 46. */
+const NEARBY = 80;
+
+/** An expression that deals damage. */
+export interface Damage {
+  /** Where it starts, in the text with its brackets on. */
+  at: number;
+  /** What was written between the last one and this one, which is all that says how the two relate. */
+  joiner: string;
+  /** As it is stated, or worked out from the dice. */
+  average: number;
+  /** "(2d8 + 5)", apart. A flat "4 Bludgeoning damage" has none. */
+  dice: { count: number; size: number; plus: number } | null;
+  /** "slashing", where it says. */
+  type: string | undefined;
+}
+
+/**
+ * Everything in a text that deals damage, in order.
+ *
+ * The one place dice are read for what they do. The vibe check adds these up and a Foundry button
+ * rolls them, so what isn't damage for one isn't for the other.
+ */
+export function damageIn(printed: string, pattern = DICE): Damage[] {
+  const text = withBrackets(printed);
+  const found: Damage[] = [];
+  let cursor = 0;
+  for (const m of text.matchAll(pattern)) {
+    const at = m.index;
+    const joiner = text.slice(cursor, at);
+    const before = text.slice(Math.max(0, at - NEARBY), at);
+    const after = text.slice(at + m[0].length);
+    if (isHealing(before, after) || isPrevented(before) || isTime(after)) continue;
+    if (found.length && ONLY_ON_A_20.test(joiner)) continue;
+    const [, stated, count, size, sign, modifier, flat] = m;
+    const dice = count
+      ? { count: Number(count), size: Number(size), plus: modifier ? toNumber(`${sign}${modifier}`) : 0 }
+      : null;
+    found.push({
+      at,
+      joiner,
+      average: Number(flat ?? stated
+        ?? (dice && Math.max(0, Math.floor((dice.count * (dice.size + 1)) / 2) + dice.plus))),
+      dice,
+      type: TYPE_OF.exec(text.slice(at))?.[1]?.toLowerCase(),
+    });
+    cursor = at + m[0].length;
+  }
+  return found;
 }
 
 /* ---------------- Cues that damage replaces rather than adds ---------------- */
@@ -93,37 +168,29 @@ function sentenceIndexer(text: string): (index: number) => number {
 }
 
 interface Term {
+  at: number;
   value: number;
   /** True when this replaces what came before instead of adding to it. */
   alternative: boolean;
   sentence: number;
 }
 
-function terms(text: string): Term[] {
+function terms(printed: string): Term[] {
+  const text = withBrackets(printed);
   const menu = MENU.test(text);
   const sentenceAt = sentenceIndexer(text);
-  const out: Term[] = [];
-  let cursor = 0;
-
-  for (const m of text.matchAll(DICE)) {
-    const at = m.index ?? 0;
-    /* What was written between the last expression and this one is the whole
-       of the evidence for how the two relate. */
-    const joiner = text.slice(cursor, at);
-    cursor = at + m[0].length;
-    out.push({
-      value: averageOf(m),
-      alternative: out.length > 0 && (
-        OR_TAIL.test(joiner)
-        || NUMBERED_OPTION.test(joiner)
-        || MISS.test(joiner)
-        || LATER_FAILURE.test(joiner)
-        || (menu && PARAGRAPH.test(joiner))
-      ),
-      sentence: sentenceAt(at),
-    });
-  }
-  return out;
+  return damageIn(text).map(({ at, joiner, average }, i) => ({
+    at,
+    value: average,
+    alternative: i > 0 && (
+      OR_TAIL.test(joiner)
+      || NUMBERED_OPTION.test(joiner)
+      || MISS.test(joiner)
+      || LATER_FAILURE.test(joiner)
+      || (menu && PARAGRAPH.test(joiner))
+    ),
+    sentence: sentenceAt(at),
+  }));
 }
 
 /** A menu the creature rolls on rather than picks from. */
@@ -157,11 +224,13 @@ export function readDamage(text: string): DamageReading {
   let settled = 0;
   let branches: number[] = [0];
   let openedIn = -1;
+  let lastChoice = -1;
 
   for (const t of list) {
     if (t.alternative) {
       branches.push(t.value);
       openedIn = t.sentence;
+      lastChoice = t.at;
     } else if (branches.length > 1 && t.sentence !== openedIn) {
       /* Past the sentence that opened the choice, so the choice is settled
          and this is extra on top of whichever branch won. */
@@ -173,9 +242,11 @@ export function readDamage(text: string): DamageReading {
     }
   }
 
+  /* A roll written after the choices is for something else: "Hit: 12, or 7 if the swarm is
+     Bloodied… Roll 1d6: on a 1–2, the target has the Blinded condition". */
   const rolled = RANDOM.exec(text);
   const sides = Number(rolled?.[1] ?? 0);
-  if (rolled && branches.length > 1) {
+  if (rolled && branches.length > 1 && rolled.index < lastChoice) {
     const options = Math.max(branches.length, sides);
     const sum = branches.reduce((a, b) => a + b, 0);
     return { total: settled + Math.round(sum / options), choices: options, random: true };
@@ -194,9 +265,8 @@ export const parseDamage = (text: string): number => readDamage(text).total;
 const highest = (text: string, re: RegExp): number | null => {
   let best: number | null = null;
   for (const m of text.matchAll(re)) {
-    /* An en dash or a minus sign is a minus, and parseInt reads neither. */
-    const n = parseInt(m[1]!.replace(/[\u2013\u2212]/, '-'), 10);
-    if (Number.isFinite(n) && (best === null || n > best)) best = n;
+    const n = toNumber(m[1]!);
+    if (best === null || n > best) best = n;
   }
   return best;
 };
@@ -516,7 +586,7 @@ export function parseMultiattack(raw: string): Routine | null {
      attacks" — and every clause pattern stops at a comma, not a dash, so the
      "or" between the halves was invisible and the two were added together.
      Action names use the hyphen-minus, which is a different character. */
-  const dashed = raw.replace(/\s*[\u2014\u2013]\s*/g, ', ')
+  const dashed = raw.replace(/\s+/g, ' ').replace(/ ?[\u2014\u2013] ?/g, ', ')
     /* "makes 3 attacks: 2 with its claws and 1 with its bite" — homebrew
        counts in digits, and every pattern below counts in words. A digit
        glued to a letter is dice, one before a slash is a use per day, and

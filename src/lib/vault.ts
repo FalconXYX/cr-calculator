@@ -16,6 +16,7 @@
    to make each guess cost about half a second, and that is the most a
    password of this length can buy. */
 
+import { fetchedOnce } from './catalog.ts';
 import type { MonsterTemplate } from './catalog.ts';
 
 /** What tools/build-bestiary.mjs writes out. Base64 throughout. */
@@ -35,7 +36,7 @@ const STORAGE_KEY = 'cr-calc-bestiary-key';
    stat blocks is over a megabyte, and doing that work on every page load —
    for exactly the people who use the site most — would be backwards. */
 let password: string | null = null;
-let opening: Promise<readonly MonsterTemplate[]> | null = null;
+let opening: Promise<readonly MonsterTemplate[] | null> | null = null;
 
 /** Bumped whenever the vault opens or shuts, as a snapshot to subscribe to. */
 let generation = 0;
@@ -107,26 +108,28 @@ export async function open(
 }
 
 /** Fetched only when someone tries a password, so a locked visit never sees it. */
-const loadSealed = (): Promise<SealedTemplates> =>
+const fetchSealed = (): Promise<SealedTemplates> =>
   import('../data/monsterTemplatesSealed.ts').then((m) => m.SEALED_TEMPLATES);
+const loadSealed = fetchedOnce(fetchSealed);
 
 /**
  * The creatures the password opens, fetched and decrypted the first time
  * anything asks and kept from then on. Nothing while it is locked.
  */
-export function openedTemplates(): Promise<readonly MonsterTemplate[]> {
-  if (password === null) return Promise.resolve([]);
-  opening ??= loadSealed()
-    .then((sealed) => open(password ?? '', sealed))
-    .then((list) => {
-      if (!list) { lock(); return []; }
-      return list;
-    });
-  return opening;
+export async function openedTemplates(): Promise<readonly MonsterTemplate[]> {
+  if (password === null) return [];
+  const sealed = await loadSealed();
+  /* Locked again while it was on its way. */
+  if (password === null) return [];
+  opening ??= open(password, sealed);
+  const list = await opening;
+  if (!list) lock();
+  return list ?? [];
 }
 
 export async function unlock(pw: string): Promise<number> {
-  const sealed = await loadSealed();
+  /* Whoever typed the command is told if it could not be fetched. */
+  const sealed = await fetchSealed();
   const list = await open(pw, sealed);
   if (!list) throw new Error('That is not the password.');
   password = pw;

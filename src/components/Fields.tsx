@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { sign } from '../lib/statblock.ts';
+import type { Undo } from '../lib/undo.ts';
 
 export function Row({ children }: { children: ReactNode }) {
   return <div className="row">{children}</div>;
@@ -91,5 +92,12 @@ export function OutCell({ label, value, adjust, wide, result, dimmed }: OutCellP
         {adjust !== undefined && <> <small>({sign(adjust)} CR)</small></>}
       </b>
     </div>
+  );
+}
+
+/** Brings back the work that a press threw away. */
+export function PutBack({ undo, onPutBack }: { undo: Undo; onPutBack: () => void }) {
+  return (
+    <button type="button" className="mini" onClick={onPutBack}>Put back {undo.what}</button>
   );
 }

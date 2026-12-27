@@ -3,11 +3,10 @@
    Giffyglyph's Monster Maker: https://gist.github.com/ianjsikes/7578a03a6c06c2a2c5abe2805f4510d0 */
 
 import {
-  ABILITIES, ACTION_KIND_LABEL, SKILLS, TOKEN_SQUARES, actionsByKind, kindOf,
+  ABILITIES, ACTION_KIND_LABEL, SKILLS, TOKEN_SQUARES, actionsByKind, defencesText, kindOf,
   languagesText, legendaryIntro, metaText, sensesText, speedText,
 } from './statblock.ts';
 import type { Ability, Derived, StatBlock } from './statblock.ts';
-import { parseSaveDC, parseToHit } from './damageText.ts';
 
 /* Roll20's own id scheme: a time-ordered prefix plus a random tail, over a
    64-character alphabet. Sequential calls in the same millisecond carry a
@@ -184,24 +183,17 @@ export function toRoll20(sb: StatBlock, d: Derived): Roll20Character {
   }
   set('npc_skills_flag', 1);
 
-  set('npc_vulnerabilities', sb.vulnerabilities.join(', '));
-  set('npc_resistances', sb.resistances.join(', '));
-  set('npc_immunities', sb.damageImmunities.join(', '));
-  set('npc_condition_immunities', sb.conditionImmunities.join(', '));
+  set('npc_vulnerabilities', defencesText(sb.vulnerabilities));
+  set('npc_resistances', defencesText(sb.resistances));
+  set('npc_immunities', defencesText(sb.damageImmunities));
+  set('npc_condition_immunities', defencesText(sb.conditionImmunities));
 
   set('npc_senses', sensesText(sb.senses, d.passivePerception));
   set('npc_languages', languagesText(sb.languages, sb.telepathy));
   set('npc_challenge', d.cr);
   set('npc_xp', d.xp.replace(/,/g, ''));
 
-  /* Neither is written down anywhere in the block, so take whatever the
-     actions state, the same way the vibe check does. */
-  const text = [...sb.entries.trait, ...sb.entries.action,
-    ...sb.entries.legendary, ...sb.entries.lair]
-    .map((e) => `${e.name} ${e.text}`).join('\n');
   set('npcspellcastingflag', 0);
-  set('npc_spelldc', parseSaveDC(text) ?? 8 + d.pb);
-  set('npc_spellattackmod', parseToHit(text) ?? d.pb);
 
   const reactions = sb.entries.action.filter((e) => kindOf(e) === 'reaction');
   set('npcreactionsflag', reactions.length ? 1 : 0);
@@ -215,7 +207,8 @@ export function toRoll20(sb: StatBlock, d: Derived): Roll20Character {
 
   for (const t of sb.entries.trait) row('npctrait', t.name || 'Unnamed', 'desc', t.text);
   for (const a of actionRows(sb)) row('npcaction', a.name, 'description', a.detail);
-  for (const r of reactions) row('npcreaction', r.name || 'Unnamed', 'description', r.text);
+  /* A reaction's text goes in `desc`, as a trait's does. The sheet has no `description` there. */
+  for (const r of reactions) row('npcreaction', r.name || 'Unnamed', 'desc', r.text);
   if (sb.entries.legendary.length) {
     row('npcaction-l', 'Legendary Actions', 'description', legendaryIntro(sb));
     for (const l of sb.entries.legendary) {

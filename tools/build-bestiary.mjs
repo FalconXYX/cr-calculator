@@ -182,9 +182,20 @@ function languagesOf(m) {
   return { languages: langs, telepathy };
 }
 
-/** Damage and condition lists, capitalised to match the app's vocabulary. */
+/**
+ * Damage and condition lists, capitalised to match the app's vocabulary.
+ *
+ * A group with a condition of its own is one item, in the words of the book: "Bludgeoning,
+ * Piercing, and Slashing from nonmagical attacks".
+ */
 function wordsOf(list) {
-  return (list ?? []).filter((x) => typeof x === 'string').map(titleCase);
+  return (list ?? []).flatMap((x) => {
+    if (typeof x === 'string') return titleCase(x);
+    if (x.special) return detag(x.special);
+    const words = wordsOf(x.resist ?? x.immune ?? x.vulnerable ?? x.conditionImmune);
+    if (!x.preNote && !x.note) return words;
+    return detag([x.preNote, new Intl.ListFormat('en').format(words), x.note].filter(Boolean).join(' '));
+  });
 }
 
 /**

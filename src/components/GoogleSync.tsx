@@ -40,6 +40,8 @@ function ago(at: number, now: number): string {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
 
+const UNSENT = 'Changes not sent yet. Press Sync now.';
+
 export function GoogleSyncButton({ sync }: { sync: Sync }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement | null>(null);
@@ -69,14 +71,29 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open, sync.phase, sync.error, sync.account]);
+  }, [open, sync.phase, sync.error, sync.account, sync.waiting, sync.renamed]);
+
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+
+  /* The panel hangs off the end of the page, a long way from the button for a
+     keyboard, so it takes the focus. When it opens, and again when whatever
+     had the focus is gone, as the sign-in button is once it has worked. */
+  useEffect(() => {
+    const at = document.activeElement;
+    if (open && (at === button.current || at === document.body)) panel.current?.focus();
+  }, [open, sync.phase]);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     const onClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (panel.current?.contains(target) || button.current?.contains(target)) return;
+      /* Where the click landed, not where its target is now: the sign-in
+         button has already left the panel by the time this runs. */
+      const path = e.composedPath();
+      if ([panel.current, button.current].some((el) => el && path.includes(el))) return;
       setOpen(false);
     };
     document.addEventListener('keydown', onKey);
@@ -91,10 +108,12 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
 
   const working = sync.phase === 'working';
   const on = sync.phase === 'ready';
-  const state = sync.error ? 'bad' : working ? 'busy' : on ? 'good' : 'idle';
-  const label = on
-    ? `Synced to Google${sync.account?.email ? ` as ${sync.account.email}` : ''}`
-    : working ? 'Syncing with Google…' : 'Sync with your Google account';
+  const waiting = on && sync.waiting;
+  const state = sync.error ? 'bad' : working || waiting ? 'busy' : on ? 'good' : 'idle';
+  const label = sync.error ? sync.error
+    : waiting ? UNSENT
+      : on ? `Synced to Google${sync.account?.email ? ` as ${sync.account.email}` : ''}`
+        : working ? 'Syncing with Google…' : 'Sync with your Google account';
 
   return (
     <>
@@ -111,7 +130,7 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
       </button>
 
       {open && createPortal(
-        <div className="gsync-panel" ref={panel} role="dialog" aria-label="Google sync">
+        <div className="gsync-panel" ref={panel} role="dialog" aria-label="Google sync" tabIndex={-1}>
           {on || working ? (
             <>
               <div className="gsync-head">
@@ -129,19 +148,23 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
                 sign in from. Nothing else in your Drive is visible to this
                 page.
               </p>
+              {sync.renamed.length > 0 && (
+                <p className="gsync-note">
+                  Two of your saves had the same name, so both were kept. The newer is now called{' '}
+                  <b>{new Intl.ListFormat('en-GB').format(sync.renamed.map((r) => r.to))}</b>.
+                </p>
+              )}
               <div className="gsync-state">
-                {working
-                  ? 'Syncing…'
-                  : sync.lastSync
-                    ? `Last synced ${ago(sync.lastSync, now)}`
-                    : 'Not synced yet'}
+                {working ? 'Syncing…'
+                  : waiting ? UNSENT
+                    : sync.lastSync ? `Last synced ${ago(sync.lastSync, now)}` : 'Not synced yet'}
               </div>
-              {sync.error && <div className="gsync-error">{sync.error}</div>}
+              {sync.error && <div className="gsync-error" role="status">{sync.error}</div>}
               <div className="gsync-actions">
                 <button type="button" className="mini" disabled={working} onClick={sync.syncNow}>
                   Sync now
                 </button>
-                <button type="button" className="mini danger" onClick={() => { sync.disconnect(); setOpen(false); }}>
+                <button type="button" className="mini danger" onClick={() => { sync.disconnect(); close(); }}>
                   Sign out
                 </button>
               </div>
@@ -155,15 +178,16 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
                 private folder only this page can see, and they will be here on
                 your other devices too.
               </p>
-              {sync.error && <div className="gsync-error">{sync.error}</div>}
+              {sync.error && <div className="gsync-error" role="status">{sync.error}</div>}
               <button type="button" className="gsync-signin" onClick={sync.connect}>
                 <GoogleMark size={17} />
                 Sign in with Google
               </button>
               <p className="gsync-fine">
-                Nothing is sent anywhere until you do. There is no account here
-                and no server of ours in the middle — revoking access in your
-                Google settings removes the copy.
+                Nothing you save is sent anywhere until you do. There is no
+                account here and no server of ours in the middle. To delete the
+                copy, open Manage apps in your Google Drive settings, find this
+                app and choose Delete hidden app data.
               </p>
             </>
           )}

@@ -3,7 +3,7 @@
 
 import { TIERS, tierForProficiency } from './crTable.ts';
 import { TRAITS } from './traits.ts';
-import { ENTRY_SECTIONS, abilityMod, kindOf } from './statblock.ts';
+import { ENTRY_SECTIONS, abilityMod, damageTypesIn, defencesText, kindOf } from './statblock.ts';
 import type { Entry, StatBlock } from './statblock.ts';
 import type { CalcState, Trait } from './types.ts';
 import {
@@ -28,10 +28,20 @@ const TRAIT_BY_NAME = new Map<string, Trait>(TRAITS.map((t) => [norm(t.name), t]
  * else they own still works.
  *
  * Three is also where "bludgeoning, piercing and slashing from nonmagical
- * attacks" falls, which is the case the rule was written for. It is stored as
- * its three separate types, so no special case is needed for it.
+ * attacks" falls, which is the case the rule was written for.
  */
 const DEFENCE_FLOOR = 3;
+
+/** How many types one item is. That phrase is three of them, and "one of the following: acid, cold" is one. */
+const typesIn = (item: string): number =>
+  (/\bone of\b|\btype\b/i.test(item) ? 1 : Math.max(1, damageTypesIn(item).length));
+
+/** And how many a list is. "Acid (Water only)" and "Piercing and Slashing (Earth only)" are never had together. */
+const countTypes = (items: readonly string[]): number => {
+  const isForm = (item: string): boolean => / only\)$/i.test(item);
+  return items.reduce((n, item) => n + (isForm(item) ? 0 : typesIn(item)), 0)
+    + Math.max(0, ...items.filter(isForm).map(typesIn));
+};
 
 /**
  * And how many saving throw proficiencies.
@@ -58,11 +68,21 @@ const b = (name: string): string => `**${name}**`;
 const scoresDamage = (t: Trait): boolean =>
   Boolean(t.dprAll || t.dprOnce || t.dprFromHp);
 
+/** Traits that state no damage because it is printed in the attacks. */
+const PRINTED_ELSEWHERE: ReadonlySet<string> = new Set(['brute', 'enlarge', 'pounce']);
+
+/**
+ * "The target can use its reaction to make one weapon attack", with all that follows it. In an
+ * action, that is an ally's attack: nobody uses a reaction on their own turn.
+ */
+const BY_REACTION =
+  /(?<![^.,;])[^.,;]*\b(?:(?<!(?:can['\u2019]t|cannot|not) )(?:us|tak)(?:es?|ing) (?:\w+ ){1,2}|as an? )reactions?\b.*/is;
+
 /** Pull a trait's number out of the text it was written in, where that is possible. */
 function valueFor(trait: Trait, entry: Entry): number | null {
   if (!trait.value) return null;
   if (trait.id === 'regeneration') {
-    const m = /regains\s+(\d+)\s*hit point/i.exec(entry.text);
+    const m = /regains\s+(\d+)\s*(?:hit ?point|hp)/i.exec(entry.text);
     return m ? parseInt(m[1]!, 10) : null;
   }
   if (scoresDamage(trait)) {
@@ -212,16 +232,30 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
   const claimed = new Set<Entry>();
   const matched: string[] = [];
 
+  /** The attacks an entry makes by name, and that the creature makes itself. */
+  const routineOf = (entry: Entry): Routine | null => {
+    const own = kindOf(entry) === 'reaction' ? entry.text : entry.text.replace(BY_REACTION, '');
+    /* "The dragon makes a tail attack" is one. Elsewhere "makes an attack" is often a condition. */
+    return parseMultiattack(sb.entries.legendary.includes(entry)
+      ? own.replace(/\bmakes an? (?!attack roll)/i, 'makes one ') : own);
+  };
+
   for (const entry of all) {
     const trait = TRAIT_BY_NAME.get(norm(entry.name));
     if (!trait) continue;
     /* The printed AC already includes a bonus like Psychic Defense, so ticking
        the trait as well would add it a second time. */
     if (trait.acActual) continue;
+    const v = valueFor(trait, entry);
+    /* A troll's Charge is only a move, a smoke mephit's Death Burst only poisons, and a dragon's
+       legendary Pounce is one more Rend, counted below. They share a name with a trait that deals
+       damage, and its usual number stood in for damage they don't state. */
+    const isRoutine = !sb.entries.trait.includes(entry) && routineOf(entry) !== null;
+    if (trait.value && scoresDamage(trait) && v === null
+      && (isRoutine || !PRINTED_ELSEWHERE.has(trait.id))) continue;
     traits[trait.id] = true;
     matched.push(trait.name);
     if (scoresDamage(trait)) claimed.add(entry);
-    const v = valueFor(trait, entry);
     if (v !== null) traitValues[trait.id] = v;
   }
   if (matched.length) took.push(`${matched.length} trait${matched.length === 1 ? '' : 's'}: ${matched.map(b).join(', ')}`);
@@ -230,20 +264,22 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
 
   const defence = (
     id: 'damageResistance' | 'damageImmunity',
-    types: readonly string[],
-    word: string,
+    items: readonly string[],
+    [one, many]: readonly [string, string],
   ): void => {
-    if (!types.length) return;
-    const list = types.join(', ');
-    if (types.length >= DEFENCE_FLOOR) {
+    if (!items.length) return;
+    const list = defencesText(items);
+    const count = countTypes(items);
+    const word = count === 1 ? one : many;
+    if (count >= DEFENCE_FLOOR) {
       traits[id] = true;
-      took.push(`${types.length} damage ${word} (${list})`);
+      took.push(`${count} damage ${word} (${list})`);
     } else {
-      judged.push(`${types.length === 1 ? 'One' : 'Two'} damage ${word} (${list}), which is under the three it takes to count. A party routes around one or two types without noticing, so this does not raise the effective hit points.`);
+      judged.push(`${count === 1 ? 'One' : 'Two'} damage ${word} (${list}), which is under the three it takes to count. A party routes around one or two types without noticing, so this does not raise the effective hit points.`);
     }
   };
-  defence('damageResistance', sb.resistances, sb.resistances.length === 1 ? 'resistance' : 'resistances');
-  defence('damageImmunity', sb.damageImmunities, sb.damageImmunities.length === 1 ? 'immunity' : 'immunities');
+  defence('damageResistance', sb.resistances, ['resistance', 'resistances']);
+  defence('damageImmunity', sb.damageImmunities, ['immunity', 'immunities']);
 
   if (sb.saves.length >= SAVE_FLOOR) {
     traits['saveProficiencies'] = true;
@@ -254,10 +290,11 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
   }
   /* A dragon that breathes fire in a cone can fight from the air as surely as
      one with a bow, so the bonus is not about weapons — it is about whether
-     the creature has to land to hurt anybody. */
+     the creature has to land to hurt anybody. A line reaches as far as a cone:
+     "a 30-foot-long, 5-foot-wide Line". */
   const hasRanged = /ranged\s+(?:weapon|spell)?\s*attack/i.test(allText)
     || /\brange\s+\d+/i.test(allText)
-    || /\d+-foot\s+(?:Cone|Line)\b/i.test(allText);
+    || /(?<!\d)\d+-foot(?:-long)?(?:, \d+-foot-wide)?\s+(?:Cone|Line)\b/i.test(allText);
   if (sb.speeds.fly > 0 && hasRanged) {
     traits['flyAndRanged'] = true;
     took.push('Fly speed with a ranged attack');
@@ -342,8 +379,14 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
     const key = norm(name);
     /* Books write the limb and name the action after it: "two attacks with
        its claws" against an action called Claw. */
-    const exact = byName.get(key) ?? byName.get(key.replace(/s$/, '')) ?? byName.get(`${key}s`);
-    if (exact) return exact;
+    const exact = byName.get(key) ?? byName.get(key.replace(/s$/, '')) ?? byName.get(`${key}s`) ?? [];
+    /* A legendary action of the same name is something else: "Claw. The horror makes a weapon
+       attack" can be its bite. */
+    const actions = exact.filter((e) => sb.entries.action.includes(e));
+    if (actions.length) return actions;
+    /* "Three weapon attacks" asks for a kind, and not for a legendary action called Weapon Attack. */
+    if (KIND.test(name.trim())) return attacks(name);
+    if (exact.length) return exact;
 
     /* An action's name often carries more than the Multiattack repeats of it:
        "two shortsword attacks" against an action called Shortsword +2, and
@@ -364,7 +407,7 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
       }
       if (best.length) return best;
     }
-    return KIND.test(name.trim()) ? attacks(name) : [];
+    return [];
   };
 
   /**
@@ -440,7 +483,7 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
      is already in the routine, and doubling it there would count a cantrip as
      though it always caught a pair. Cube is deliberately absent — a ray that
      disintegrates "a 10-foot Cube" of a wall is aimed at one creature. */
-  const AREA = /\d+-foot\s+(?:Cone|Line|Sphere|Radius|Emanation)|\beach creature (?:in|within)\b|\ball creatures in\b/i;
+  const AREA = /(?<!\d)\d+-foot\s+(?:Cone|Line|Sphere|Radius|Emanation)|\beach creature (?:in|within)\b|\ball creatures in\b/i;
   const spread = (entry: Entry): number => {
     const all = `${entry.name} ${entry.text}`;
     return AREA.test(all) && parseToHit(all) === null && isLimitedUse(entry.name) ? 2 : 1;
@@ -449,7 +492,7 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
   const damageAt = (entry: Entry, open: Set<Entry>): number => {
     const own = parseDamage(entry.text);
     if (own > 0) return own * spread(entry);
-    const plan = parseMultiattack(entry.text);
+    const plan = routineOf(entry);
     if (!plan || open.has(entry)) return 0;
     const picks = runRoutine(plan, new Set([...open, entry]));
     return picks ? picks.reduce((a, b) => a + b.damage, 0) : 0;
@@ -464,8 +507,10 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
   const routineActions = onTurn.filter((e) => !isLimitedUse(e.name));
 
   /* Everything with more than one outcome, said once and said plainly. */
+  const counted = new Set<Entry>();
   const noteChoice = (option: Option | null): void => {
     if (!option) return;
+    counted.add(option.entry);
     const each = Math.round(option.damage / (option.times ?? 1));
     const why = explainChoice(option.entry, each);
     if (why) judged.push(why);
@@ -489,7 +534,7 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
       routine = pick.damage;
       judged.push(routineActions.length > 1
         ? `No Multiattack, so it takes one action a turn. The round is its heaviest, ${describe(pick)} \u2014 the other ${routineActions.length - 1} ${routineActions.length === 2 ? 'is what it does' : 'are what it does'} instead, not as well.`
-        : `One action and one action a turn, so the round is ${describe(pick)}.`);
+        : `It has one action to take, so the round is ${describe(pick)}.`);
       noteChoice(pick);
     }
   }
@@ -526,16 +571,6 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
     noteChoice(lair);
   }
 
-  /* An aura or other trait that deals damage only does so if the fight
-     obliges, so it is reported rather than counted. */
-  for (const entry of sb.entries.trait) {
-    if (claimed.has(entry)) continue;
-    const damage = parseDamage(entry.text);
-    if (damage > 0) {
-      skipped.push(`${b(entry.name || 'A trait')} deals ${damage}, but only if the fight obliges \u2014 an aura needs somebody standing in it, a death burst needs the creature dead. Add it to the round yourself if it will land.`);
-    }
-  }
-
   /* ---- Rounds ----
 
      A recharge or once-a-day action is not every round. It goes in the first
@@ -558,10 +593,24 @@ export function vibeCheck(sb: StatBlock, current: CalcState): VibeResult {
     primary[2] = routine;
     judged.push(`${b(opener.entry.name)} cannot be used every round, so it takes round 1 at ${opener.damage} and the routine takes rounds 2 and 3 at ${routine}. Averaged across the three that is ${Math.round((opener.damage + routine * 2) / 3)} a round, rather than the ${opener.damage + routine} the two come to added together.`);
   } else if (burst) {
-    judged.push(`${b(burst.entry.name)} is limited, and at ${burst.damage} it is worth less than the routine's ${routine} anyway, so it would never be used in place of one and the round is unchanged.`);
+    judged.push(`${b(burst.entry.name)} is limited, and at ${burst.damage} it is worth no more than the routine's ${routine} anyway, so it would never be used in place of one and the round is unchanged.`);
   }
 
-  if (!routine && burst && !opener) primary[0] = burst.damage;
+  const spells = all.filter((e) => /spellcasting/i.test(e.name) && !counted.has(e));
+  if (spells.length) {
+    const names = new Intl.ListFormat('en').format(spells.map((e) => b(e.name)));
+    skipped.push(`${names} ${spells.length === 1 ? 'isn\'t' : 'aren\'t'} counted. If a spell deals more than its attacks, set the damage per round yourself, and raise the AC or hit points for any that add to them.`);
+  }
+
+  /* An aura or other trait that deals damage only does so if the fight
+     obliges, so it is reported rather than counted. */
+  for (const entry of sb.entries.trait) {
+    if (claimed.has(entry) || spells.includes(entry)) continue;
+    const damage = parseDamage(entry.text);
+    if (damage > 0) {
+      skipped.push(`${b(entry.name || 'A trait')} deals ${damage}, but only if the fight obliges \u2014 an aura needs somebody standing in it, a death burst needs the creature dead. Add it to the round yourself if it will land.`);
+    }
+  }
 
   if (!routine && !burst && !offTurn) {
     skipped.push('No damage found in any action. Set the damage per round yourself.');

@@ -18,8 +18,8 @@ export interface PopoverContent {
   example?: string;
   desc: string;
   effect: string;
-  /** Ticked, but does nothing at the chosen target CR. */
-  gated?: boolean;
+  /** Why it does not count, for a trait that is ticked and does nothing. */
+  gated?: string;
 }
 
 interface Anchored {
@@ -40,6 +40,9 @@ interface PopoverApi {
 }
 
 const Ctx = createContext<PopoverApi | null>(null);
+
+/** One is open at a time, and its button points here for a screen reader to read it out. */
+const POPOVER_ID = 'explanation';
 
 function usePopoverApi(): PopoverApi {
   const api = useContext(Ctx);
@@ -165,6 +168,7 @@ export function PopoverProvider({ children }: { children: ReactNode }) {
       {state && (
         <div
           className="popover"
+          id={POPOVER_ID}
           role="tooltip"
           ref={popRef}
           onPointerEnter={api.cancelHide}
@@ -178,7 +182,7 @@ export function PopoverProvider({ children }: { children: ReactNode }) {
             {state.content.effect}
           </div>
           {state.content.gated && (
-            <p className="pop-gate">Not applied at your current target CR range.</p>
+            <p className="pop-gate">{state.content.gated}</p>
           )}
         </div>
       )}
@@ -198,6 +202,7 @@ export function InfoButton({ content, label }: { content: PopoverContent; label:
       type="button"
       className={`info-btn${open ? ' open' : ''}`}
       aria-label={label}
+      aria-describedby={open ? POPOVER_ID : undefined}
       onPointerEnter={() => { if (canHover() && ref.current) api.hover(id, ref.current, content); }}
       onPointerLeave={() => { if (canHover()) api.scheduleHide(); }}
       onFocus={() => { if (ref.current) api.show(id, ref.current, content); }}

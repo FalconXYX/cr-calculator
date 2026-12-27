@@ -1,10 +1,9 @@
 /* Published material, as something to build from.
 
    tools/build-bestiary.mjs writes two catalogues into src/data: one row per
-   named trait, and the creatures as stat blocks ready to be edited. The
-   traits are small enough to ship with the app. The creatures are not — five
-   hundred stat blocks is most of a megabyte — so they arrive on demand, the
-   first time someone opens the picker. */
+   named trait, and the creatures as stat blocks ready to be edited. Each is over
+   a third of a megabyte, so neither ships with the app: they arrive on demand,
+   the first time someone opens a list of them. */
 
 import { reviveStatBlock } from './statblock.ts';
 import type { SavedStatBlock, StatBlock } from './statblock.ts';
@@ -82,6 +81,9 @@ export const templateBlock = (t: MonsterTemplate): StatBlock => reviveStatBlock(
 
 /* ---------------- Searching ---------------- */
 
+/** How many rows a list shows. A search hands back one more, so that the list can tell it is not all of them. */
+export const ROWS_SHOWN = 80;
+
 /**
  * How well one name answers a query, higher being better, 0 being no match.
  *
@@ -114,13 +116,13 @@ function rank<T>(list: readonly T[], query: string, name: (t: T) => string, limi
 }
 
 export function searchTraits(
-  list: readonly CatalogTrait[], query: string, limit = 80,
+  list: readonly CatalogTrait[], query: string, limit = ROWS_SHOWN + 1,
 ): CatalogTrait[] {
   return rank(list, query, (t) => t.name, limit);
 }
 
 export function searchTemplates(
-  list: readonly MonsterTemplate[], query: string, limit = 80,
+  list: readonly MonsterTemplate[], query: string, limit = ROWS_SHOWN + 1,
 ): MonsterTemplate[] {
   return rank(list, query, (t) => t.name, limit);
 }
@@ -137,14 +139,35 @@ export const plainName = (name: string): string =>
 
 /* ---------------- Loading ---------------- */
 
-let templates: Promise<readonly MonsterTemplate[]> | null = null;
-let traits: Promise<readonly CatalogTrait[]> | null = null;
+let hasFailed = false;
+const watchers = new Set<() => void>();
 
-/** Fetches the creature catalogue, once, and hands out the same list after. */
-export function loadTemplates(): Promise<readonly MonsterTemplate[]> {
-  templates ??= import('../data/monsterTemplates.ts').then((m) => m.MONSTER_TEMPLATES);
-  return templates;
+/** Whether a list could not be fetched. Safari and Firefox remember that, so only a new page asks again. */
+export const downloadFailed = (): boolean => hasFailed;
+
+/** Told when that happens, so whatever shows the wait can redraw. */
+export function watchDownloads(watcher: () => void): () => void {
+  watchers.add(watcher);
+  return () => { watchers.delete(watcher); };
 }
+
+/** A list that is fetched the first time it is asked for, and kept. Asking never fails: it goes on waiting. */
+export function fetchedOnce<T>(download: () => Promise<T>): () => Promise<T> {
+  let list: Promise<T> | null = null;
+  return () => {
+    list ??= new Promise<T>((arrive) => {
+      download().then(arrive, () => {
+        hasFailed = true;
+        for (const watcher of watchers) watcher();
+      });
+    });
+    return list;
+  };
+}
+
+/** The creature catalogue. */
+export const loadTemplates = fetchedOnce<readonly MonsterTemplate[]>(
+  () => import('../data/monsterTemplates.ts').then((m) => m.MONSTER_TEMPLATES));
 
 /**
  * The trait catalogue, which is also fetched rather than bundled.
@@ -154,7 +177,5 @@ export function loadTemplates(): Promise<readonly MonsterTemplate[]> {
  * to everyone, unlike the creatures, but that is no reason to make everyone
  * wait for it before the calculator appears.
  */
-export function loadTraits(): Promise<readonly CatalogTrait[]> {
-  traits ??= import('../data/monsterTraits.ts').then((m) => m.MONSTER_TRAITS);
-  return traits;
-}
+export const loadTraits = fetchedOnce<readonly CatalogTrait[]>(
+  () => import('../data/monsterTraits.ts').then((m) => m.MONSTER_TRAITS));

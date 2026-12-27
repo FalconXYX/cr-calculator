@@ -33,7 +33,7 @@ Every push to `main` runs the tests and publishes the site to GitHub Pages (`.gi
 
 1. **Calculates** a monster's CR from its AC, hit points, attack bonus, save DC and damage per round, using the DMG's monster creation method. Traits like Magic Resistance or Pack Tactics change the effective numbers, and each one explains what it does in play and what it does to the CR.
 2. **Reads** a stat block pasted as text (from Homebrewery, GM Binder, D&D Beyond or a document) or uploaded as a screenshot, loads it into the Monster Maker and scores it.
-3. **Builds** monsters in the Monster Maker, from a blank stat block or a published creature, with a live preview. Published traits can be dropped into any entry, and renaming a creature offers to rename it throughout its text.
+3. **Builds** monsters in the Monster Maker, from a blank stat block or a published creature, with a live preview. Published traits can be dropped in, attack bonuses and save DCs can follow the monster's stats, and renaming a creature offers to rename it throughout its text.
 4. **Checks** a finished stat block with Vibe Check: it fills in the calculator from the block and lists what it read, the judgement calls it made, and what it left for you.
 5. **Exports** to Foundry VTT, Roll20 and 5etools, or as Markdown, plain text, or a PNG in one or two columns.
 6. **Saves** calculations and monsters in the browser, or to Google Drive to use them on other devices.
@@ -43,8 +43,8 @@ Every push to `main` runs the tests and publishes the site to GitHub Pages (`.gi
 ## Engineering Highlights
 
 - **Calculation engine** (`src/lib/engine.ts`): pure functions with no React or DOM. Effective AC, HP, attack bonus and damage come from the stats plus every selected trait, with resistance multipliers scaled to the target CR range. Defensive and offensive CR each move by 1 for every 2 points of AC, attack bonus or DC away from the expected value, then are averaged and rounded to a real CR.
-- **Stat block reader** (`src/lib/parseStatBlock.ts`): strips the formatting from any source (Markdown, blockquotes, table pipes, OCR spacing) and reads both the 2014 and 2024 layouts. Fields it can't find are reported missing, and numbers that fail a cross-check, like HP that doesn't match its hit dice or an attack bonus the ability scores can't produce, are flagged.
-- **Screenshot reading** (`src/lib/ocr.ts`): Tesseract.js runs in the browser and is only downloaded the first time it's used. Two-column stat blocks are split and read one column at a time.
+- **Stat block reader** (`src/lib/parseStatBlock.ts`, `src/lib/topLines.ts`): strips the formatting from any source and reads the top lines, from the name to the challenge rating, in any layout. Those lines are checked against each other: a score with its modifier and save, HP with its hit dice. Fields it can't find are reported missing, and numbers that don't add up are flagged.
+- **Screenshot reading** (`src/lib/ocr.ts`): Tesseract.js runs in the browser and is downloaded the first time it's used. Two-column stat blocks are split and read one column at a time.
 - **Stat block to calculator** (`src/lib/vibeCheck.ts`, `src/lib/damageText.ts`): works out attack bonus, save DC and damage per round from the action text, following Multiattack routines and putting recharge abilities in the first round.
 - **VTT exports** (`src/lib/foundry.ts`, `src/lib/roll20.ts`, `src/lib/fivetools.ts`): each writes the target's own import format. Foundry gets a D&D 5e system actor whose attacks and saves roll at the printed bonus, DC and damage, with recharges, daily uses and legendary actions tracked on the sheet.
 - **Stat block images** (`src/lib/statblockImage.ts`, `src/lib/statblockCanvas.ts`): the layout (line wrapping and the column split) is calculated separately from the drawing, so it is tested without a browser.
@@ -54,7 +54,7 @@ Every push to `main` runs the tests and publishes the site to GitHub Pages (`.gi
 
 ## Creature Catalogue
 
-Published creatures and their traits come from [5etools' bestiary data](https://github.com/5etools-mirror-3/5etools-src), converted into the Monster Maker's stat block format by `tools/build-bestiary.mjs`. The creature list loads the first time the picker is opened, not with the page.
+Published creatures and their traits come from [5etools' bestiary data](https://github.com/5etools-mirror-3/5etools-src), converted into the Monster Maker's stat block format by `tools/build-bestiary.mjs`. The list loads when the picker is first opened.
 
 ---
 

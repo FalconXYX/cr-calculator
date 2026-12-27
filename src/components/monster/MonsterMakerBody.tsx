@@ -44,6 +44,8 @@ import {
   totalOf,
 } from "../../lib/linked.ts";
 import type { Run } from "../../lib/linked.ts";
+import { nameThem } from "../../lib/undo.ts";
+import type { Press, Undo } from "../../lib/undo.ts";
 import { toMarkdown, toPlainText } from "../../lib/statblockText.ts";
 import { roll20Filename, toRoll20Json } from "../../lib/roll20.ts";
 import { drawStatBlock, paletteFromPage } from "../../lib/statblockCanvas.ts";
@@ -66,11 +68,15 @@ import type { Outcome } from "../../lib/aiParse.ts";
 import {
   LIBRARY_KEY,
   forgetMonster,
+  putBackMonster,
   saveMonster,
   savedMonsters,
+  shelfKey,
+  shelfName,
 } from "../../lib/library.ts";
 import type { SavedMonster } from "../../lib/library.ts";
-import { watchStored } from "../../hooks/usePersistentState.ts";
+import { NOT_STORED, watchStored } from "../../hooks/usePersistentState.ts";
+import { PutBack } from "../Fields.tsx";
 import { StatBlockPreview } from "./StatBlockPreview.tsx";
 import {
   BasisField,
@@ -112,9 +118,9 @@ const INITIATIVE_ID = "@initiative";
  * Five hundred stat blocks is most of a megabyte, and it has no business in
  * the first load of a calculator that most people never scroll past. It is
  * built as a chunk of its own, and this pulls it in when the section that
- * needs it opens.
+ * needs it opens. The second value is whether more are still on their way.
  */
-function useTemplates(wanted: boolean): readonly MonsterTemplate[] | null {
+function useTemplates(wanted: boolean): [readonly MonsterTemplate[] | null, boolean] {
   const [list, setList] = useState<readonly MonsterTemplate[] | null>(null);
   useEffect(() => {
     if (!wanted || list) return;
@@ -134,7 +140,7 @@ function useTemplates(wanted: boolean): readonly MonsterTemplate[] | null {
     unlockGeneration,
     unlockGeneration,
   );
-  const [opened, setOpened] = useState<readonly MonsterTemplate[]>([]);
+  const [opened, setOpened] = useState<readonly MonsterTemplate[] | null>(null);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -146,11 +152,11 @@ function useTemplates(wanted: boolean): readonly MonsterTemplate[] | null {
     };
   }, [wanted, generation]);
 
-  return useMemo(() => {
-    if (!list) return null;
-    if (!opened.length) return list;
+  const all = useMemo(() => {
+    if (!list || !opened?.length) return list;
     return [...list, ...opened].sort((a, b) => a.name.localeCompare(b.name));
   }, [list, opened]);
+  return [all, opened === null];
 }
 
 /** Near-identical wordings need the creature's name to tell them apart. */
@@ -212,25 +218,34 @@ function ParseSummary({ report }: { report: ParseReport }) {
 interface Props {
   sb: StatBlock;
   onChange: (next: StatBlock) => void;
-  /** Scores a block straight away, without waiting for state to catch up. */
-  onScore: (block: StatBlock) => void;
+  /** Puts a monster in the editor, and scores it. */
+  onLoad: (block: StatBlock, name: string) => void;
+  /** A change that throws work away, what was pressed for it, and what to say about it. */
+  onReplace: (next: StatBlock, press: Press, said: string) => void;
+  /** The way back from the last press that threw work away, while it stands. */
+  undo: Undo | null;
+  onPutBack: () => void;
   row: CrRow;
   /** The shelf is being copied to a Google account, so the note can say so. */
   synced: boolean;
 }
 
-/** "Rend and Bite now match these stats." Past three, a count says it better. */
+/** "Rend and Bite now match these stats." */
 function whichMatch(entries: Entry[]): string {
-  const names = entries.map((e) => e.name.trim());
-  const isOne = names.length === 1;
-  const who =
-    names.length <= 3 && names.every(Boolean)
-      ? new Intl.ListFormat("en-GB").format(names)
-      : `${names.length} ${isOne ? "entry" : "entries"}`;
-  return `${who} now ${isOne ? "matches" : "match"} these stats.`;
+  const who = new Intl.ListFormat("en-GB").format(nameThem(entries));
+  return `${who} now ${entries.length === 1 ? "matches" : "match"} these stats.`;
 }
 
-export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) {
+export function MonsterMakerBody({
+  sb,
+  onChange,
+  onLoad,
+  onReplace,
+  undo,
+  onPutBack,
+  row,
+  synced,
+}: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (id: string) => setOpen((cur) => (cur === id ? null : id));
 
@@ -292,26 +307,20 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
     setReadFailed(null);
     try {
       const items = await navigator.clipboard.read();
-      /* A picture beats text. Copying a stat block image often puts a URL or
-         a filename on the clipboard beside it, and the picture is the thing
-         that was meant. */
-      for (const item of items) {
-        const type = item.types.find((t) => t.startsWith("image/"));
-        if (type) {
-          readPicture(await item.getType(type));
-          return;
+      const find = async (kind: string): Promise<Blob | undefined> => {
+        for (const item of items) {
+          const type = item.types.find((t) => t.startsWith(kind));
+          if (type) return item.getType(type);
         }
-      }
-      for (const item of items) {
-        if (item.types.includes("text/plain")) {
-          const text = await (await item.getType("text/plain")).text();
-          if (text.trim()) {
-            arrive(text);
-            return;
-          }
-        }
-      }
-      setReadFailed("There is nothing on the clipboard to read.");
+      };
+      /* A picture is often copied with its address or file name beside it, and
+         the picture is the thing that was meant. Word does the opposite: it
+         puts a picture of the words beside them, and then the words are. */
+      const text = (await (await find("text/plain"))?.text()) ?? "";
+      const image = await find("image/");
+      if (image && !looksLikeStatBlock(text)) readPicture(image);
+      else if (text.trim()) arrive(text);
+      else setReadFailed("There is nothing on the clipboard to read.");
     } catch {
       setReadFailed(
         "This browser will not let the page read your clipboard. Paste into the box above instead.",
@@ -332,19 +341,21 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
      An answer is kept for the exact text it was about, so going back to that
      text costs nothing. Whatever it does not manage — no Worker, allowance
      spent, too slow, a bad answer — leaves the built-in reader's result
-     standing. */
+     standing, and that can be used at any time without waiting for it. */
   const [ai, setAi] = useState<{ text: string; outcome: Outcome } | null>(null);
   const [thinking, setThinking] = useState(false);
   /* The text somebody asked the AI reader about by hand, overriding the
-     judgement that the built-in reading was good enough. */
-  const [forced, setForced] = useState<string | null>(null);
+     judgement that the built-in reading was good enough. A new object each
+     time, so that asking again about the same text sends it again. */
+  const [forced, setForced] = useState<{ text: string } | null>(null);
   const answered = useRef(new Map<string, Outcome>());
   /* Decided here as well as in readWithAi, so that a block that does not
      need the AI never shows the bar at all. Worked out while rendering rather
      than set from the effect below: a state update there on every keystroke
      queues a render behind each key, and keys that arrive fast enough pile
      those up until React stops them as an infinite loop. */
-  const skipped = !!raw && !!readerUrl() && forced !== pasted &&
+  const isForced = forced?.text === pasted;
+  const skipped = !!raw && !!readerUrl() && !isForced &&
     (whole !== pasted || needsHelp(raw) === null);
   useEffect(() => {
     const known = raw ? answered.current.get(pasted) : undefined;
@@ -359,7 +370,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
     const cancel = new AbortController();
     const settle = window.setTimeout(() => {
       setThinking(true);
-      void readWithAi(pasted, raw, { signal: cancel.signal, force: forced === pasted }).then((outcome) => {
+      void readWithAi(pasted, raw, { signal: cancel.signal, force: isForced }).then((outcome) => {
         if (cancel.signal.aborted) return;
         if (outcome.via === "ai") answered.current.set(pasted, outcome);
         setAi({ text: pasted, outcome });
@@ -372,47 +383,14 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
     };
   }, [pasted, raw, forced, whole]);
 
-  /* What was in the editor before a block was loaded on top of it, so that
-     loading the wrong dragon costs one click rather than the afternoon. Like
-     Clear's undo below, the offer stands only while the editor still holds
-     the exact block that was loaded. */
-  const [replaced, setReplaced] = useState<{
-    name: string;
-    cr: string;
-    previous: StatBlock;
-    block: StatBlock;
-  } | null>(null);
-  const load = useCallback((block: StatBlock, name: string, cr = "") => {
-    /* A second click on the same block would make it its own undo and lose
-       what was there before it. */
-    if (block === sb) return;
-    setReplaced({ name, cr, previous: sb, block });
-    onChange(block);
-    /* Scored on the way in. Without this the calculator stays wherever it
-       was and the preview goes on printing that stale rating on the
-       Challenge line — so a creature published at CR 8 would load and
-       announce itself as CR 0. */
-    onScore(block);
-  }, [sb, onChange, onScore]);
-  const undoLoad = useCallback(() => {
-    if (replaced) {
-      onChange(replaced.previous);
-      onScore(replaced.previous);
-    }
-    setReplaced(null);
-  }, [replaced, onChange, onScore]);
-
   /* A kept answer first, then the skip, then whatever the last request for
      this text came back with. */
   const outcome: Outcome | null =
     ai?.text === pasted && (ai.outcome.via === "ai" || !skipped) ? ai.outcome
       : skipped ? { via: "skipped" } : null;
   const parsed = outcome?.via === "ai" ? outcome.result : raw;
-  const readPasted = useCallback(() => {
-    if (parsed) load(parsed.block, parsed.block.name || "Monster");
-  }, [parsed, load]);
 
-  const templates = useTemplates(open === "template");
+  const [templates, isWaiting] = useTemplates(open === "template");
   const traits = useTraits(open === "traits");
   const traitCatalog: EntryCatalog = useMemo(
     () => ({
@@ -427,29 +405,6 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
     }),
     [traits],
   );
-  /* Clearing throws the whole block away, so it holds on to what it threw.
-     One press to clear and one to change your mind reads better than a
-     confirm box, which asks the question before you know the answer.
-
-     The undo shows only while the editor still holds the exact object that
-     Clear put there. Identity is the test, not a comparison: every edit makes
-     a new block, so the offer withdraws itself the moment you start typing
-     rather than sitting there stale. */
-  const [cleared, setCleared] = useState<{
-    previous: StatBlock;
-    blank: StatBlock;
-  } | null>(null);
-  const clearAll = useCallback(() => {
-    const blank = defaultStatBlock();
-    setCleared({ previous: sb, blank });
-    setReplaced(null);
-    onChange(blank);
-  }, [sb, onChange]);
-  const undoClear = useCallback(() => {
-    if (cleared) onChange(cleared.previous);
-    setCleared(null);
-  }, [cleared, onChange]);
-
   /* Adventures are two thirds of the catalogue and the worse two thirds to
      search: their bestiaries are largely renamed stock monsters and one-off
      NPCs. Off unless asked for, and the switch says how many are behind it so
@@ -461,42 +416,65 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
     return [adventures ? templates : books, templates.length - books.length] as const;
   }, [templates, adventures]);
 
-  /* The shelf. Held in state rather than read on every render so that saving
-     and forgetting show up at once; the library itself is the record. */
+  /* The shelf. Held in state rather than read on every render; the library
+     itself is the record, and is read back whenever anything writes to it:
+     this tab, another one, or a creature saved on a phone an hour ago. */
   const [library, setLibrary] = useState<SavedMonster[]>(() => savedMonsters());
+  /* What came of the last Save, for as long as the editor and the shelf both
+     hold what they held then. */
+  const [kept, setKept] = useState<{ sb: StatBlock; stored: boolean } | null>(null);
+  useEffect(() => watchStored((key) => {
+    if (key !== LIBRARY_KEY) return;
+    setLibrary(savedMonsters());
+    setKept(null);
+  }), []);
+  /* A page that comes back from the back/forward cache heard of no changes. */
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setLibrary(savedMonsters()); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
   /* Forgetting reaches every synced device, so it holds on to what it took
      off the shelf, on the same terms as Clear's undo: the offer stands until
-     the editor changes or something else is saved. Saving it again lifts
-     the deletion everywhere. */
+     the editor changes or something else is saved, and the last one forgotten
+     goes back first. Saving it again lifts the deletion everywhere. */
   const [forgotten, setForgotten] = useState<{
-    monster: SavedMonster;
     sb: StatBlock;
+    monsters: SavedMonster[];
   } | null>(null);
-  const keep = useCallback(() => {
+  /* A sync that renames the open monster has not edited it. */
+  const isSameDraft = (was: StatBlock) =>
+    (Object.keys(sb) as (keyof StatBlock)[]).every((k) => k === "name" || was[k] === sb[k]);
+  const undoable = forgotten && isSameDraft(forgotten.sb) ? forgotten.monsters : [];
+  const lastForgotten = undoable.at(-1);
+  const keep = () => {
     setForgotten(null);
-    setLibrary(saveMonster(sb));
-  }, [sb]);
-  const forget = useCallback((m: SavedMonster) => {
-    setForgotten({ monster: m, sb });
-    setLibrary(forgetMonster(m.name));
-  }, [sb]);
-  const unforget = useCallback(() => {
-    if (forgotten) setLibrary(saveMonster(forgotten.monster.block));
-    setForgotten(null);
-  }, [forgotten]);
-  /* Sync can also rewrite the shelf, from a creature saved on a phone an hour
-     ago. Read it back when it moves underneath us. */
-  useEffect(() => watchStored((key) => {
-    if (key === LIBRARY_KEY) setLibrary(savedMonsters());
-  }), []);
+    setKept({ sb, stored: saveMonster(sb) });
+  };
+  const forget = (m: SavedMonster) => {
+    if (forgetMonster(m.id)) setForgotten({ sb, monsters: [...undoable, m] });
+    else setKept({ sb, stored: false });
+  };
+  const unforget = (m: SavedMonster) => {
+    if (putBackMonster(m)) setForgotten({ sb, monsters: undoable.slice(0, -1) });
+    else setKept({ sb, stored: false });
+  };
+  const savedAs = shelfName(sb);
+  const isKept = kept?.sb === sb && kept.stored;
   const already = useMemo(
-    () => library.some((m) => m.name.toLowerCase() === (sb.name.trim() || "Monster").toLowerCase()),
-    [library, sb.name],
+    () => library.some((m) => shelfKey(m.name) === shelfKey(savedAs)),
+    [library, savedAs],
   );
 
+  /* The rating a creature was published at, for as long as it is in the
+     editor as published. */
+  const [published, setPublished] = useState<{ sb: StatBlock; name: string; cr: string } | null>(null);
   const pickTemplate = (option: CatalogOption) => {
     const t = pool?.find((x) => x.id === option.id);
-    if (t) load(templateBlock(t), t.name, t.cr);
+    if (!t) return;
+    const block = templateBlock(t);
+    setPublished({ sb: block, name: t.name, cr: t.cr });
+    onLoad(block, t.name);
   };
 
   /* "Copied" is a transient label on the button that pressed it. The timer is
@@ -624,8 +602,21 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
   const settings = useMemo(() => settingsOf(sb), [sb]);
   const matches = useMemo(() => matching(sb), [sb]);
 
-  const setEntries = (section: EntrySection, list: Entry[]) => {
-    onChange({ ...sb, entries: { ...sb.entries, [section]: list } });
+  /** What the four lists of entries have in common. */
+  const entryList = (section: EntrySection) => {
+    const withEntries = (list: Entry[]): StatBlock => ({
+      ...sb,
+      entries: { ...sb.entries, [section]: list },
+    });
+    return {
+      sb,
+      entries: sb.entries[section],
+      onChange: (list: Entry[]) => onChange(withEntries(list)),
+      onReplace: (list: Entry[], said: string) => onReplace(withEntries(list), section, said),
+      undo: undo?.press === section ? undo : null,
+      onPutBack,
+      onPick: pickBasis,
+    };
   };
   /* Initiative rides with the skills: it is the same kind of d20 check, and
      a creature can be proficient or expert at it the same way. */
@@ -672,6 +663,12 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
   return (
     <div className="mm-panes">
       <div className="mm-editor">
+        {/* On a phone the one above the preview is a long way down. */}
+        {undo?.press === "load" && (
+          <p className="mm-note mm-undo">
+            {undo.said} <PutBack undo={undo} onPutBack={onPutBack} />
+          </p>
+        )}
         <Section {...sec("paste", "Paste a Stat Block")}>
           <p className="mm-note">
             From Homebrewery, D&amp;D Beyond, a document, a screenshot —
@@ -704,7 +701,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
               pastesOverAll.current =
                 box.selectionStart === 0 && box.selectionEnd === box.value.length;
               const image = imageFrom(e.clipboardData);
-              if (image) {
+              if (image && !looksLikeStatBlock(e.clipboardData.getData("text/plain"))) {
                 e.preventDefault();
                 readPicture(image);
               }
@@ -760,6 +757,11 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
           {parsed && (
             <>
               <ParseSummary report={parsed.report} />
+              {outcome?.via === "failed" && (
+                <p className="mm-note" role="alert">
+                  Read by the built-in reader. The AI reader did not answer.
+                </p>
+              )}
               {outcome?.via === "spent" && (
                 <p className="mm-note">
                   Read by the built-in reader. Today&rsquo;s free AI reads are
@@ -769,8 +771,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
               <button
                 type="button"
                 className="mini"
-                onClick={readPasted}
-                disabled={thinking}
+                onClick={() => onLoad(parsed.block, parsed.block.name || "Monster")}
               >
                 Use {parsed.block.name || "it"}
               </button>{" "}
@@ -781,14 +782,17 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
               >
                 Clear
               </button>
-              {outcome?.via === "skipped" && !spentToday() && (
+              {(outcome?.via === "skipped" || outcome?.via === "failed") && !spentToday() && (
                 <>
                   {" "}
                   <button
                     type="button"
                     className="mini"
                     title="Typed text, and blocks the built-in reader is confident about, are not sent on their own. Send it if something above is wrong."
-                    onClick={() => setForced(pasted)}
+                    onClick={() => {
+                      setAi(null);
+                      setForced({ text: pasted });
+                    }}
                   >
                     Try the AI reader
                   </button>
@@ -804,9 +808,9 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
             somewhere to start rather than somewhere to look things up.
           </p>
 
-          {replaced?.cr && (
+          {published?.sb === sb && (
             <p className="mm-note">
-              Loaded <b>{replaced.name}</b>, published at CR {replaced.cr}. The
+              Loaded <b>{published.name}</b>, published at CR {published.cr}. The
               Challenge line below is what this calculator makes of it, not
               what the book says — the two are allowed to disagree.
             </p>
@@ -826,6 +830,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
             search={
               pool ? (q) => searchTemplates(pool, q).map(templateOption) : null
             }
+            isWaiting={isWaiting}
             onPick={pickTemplate}
           />
         </Section>
@@ -833,33 +838,38 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
         <Section {...sec("saved", "Saved Monsters", library.length)}>
           <p className="mm-note">
             {synced
-              ? "Kept in this browser and copied to your Google Drive, so the shelf is the same on your other devices."
+              ? "Kept in this browser, and copied to your Google Drive and other devices each time it syncs."
               : "Kept in this browser, not on a server."}{" "}
             Saving under a name that is already here replaces it, so a second
             pass at the same creature does not leave two of them on the shelf.
           </p>
           <button type="button" className="mini mm-add" onClick={keep}>
-            {already
-              ? `Replace ${sb.name.trim() || "Monster"}`
-              : `Save ${sb.name.trim() || "Monster"}`}
+            {isKept ? "Saved" : already ? "Replace" : "Save"} {savedAs}
           </button>
-          {forgotten && sb === forgotten.sb && (
-            <p className="mm-note">
+          {kept?.sb === sb && !kept.stored && (
+            <p className="mm-note" role="alert">{NOT_STORED}</p>
+          )}
+          {lastForgotten && (
+            <p className="mm-note" role="status">
               Forgotten.{" "}
-              <button type="button" className="mini" onClick={unforget}>
-                Put back {forgotten.monster.name}
+              <button
+                type="button"
+                className="mini"
+                onClick={() => unforget(lastForgotten)}
+              >
+                Put back {lastForgotten.name}
               </button>
             </p>
           )}
           {library.length > 0 && (
             <div className="mm-entries">
               {library.map((m) => (
-                <div className="mm-saved" key={m.name}>
+                <div className="mm-saved" key={m.id}>
                   <button
                     type="button"
                     className="mm-saved-name"
                     title={`Load ${m.name} into the editor`}
-                    onClick={() => load(m.block, m.name)}
+                    onClick={() => onLoad(m.block, m.name)}
                   >
                     {m.name}
                   </button>
@@ -1203,7 +1213,8 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
             onChange={(n) => setStats({ proficiencyBonus: n })}
           />
           <p className="mm-note">
-            The block's own bonus, used for its saves and skills.
+            The block's own bonus, used for its saves, skills, attack bonuses
+            and save DCs.
             {d.crPb !== d.pb && (
               <>
                 {" "}
@@ -1236,11 +1247,8 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
             on, to edit from there.
           </p>
           <EntryList
+            {...entryList("trait")}
             catalog={traitCatalog}
-            sb={sb}
-            entries={sb.entries.trait}
-            onChange={(l) => setEntries("trait", l)}
-            onPick={pickBasis}
             addLabel="Add trait"
             namePlaceholder="Pack Tactics"
             textPlaceholder="What the trait does at the table."
@@ -1254,11 +1262,8 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
             you are working on, to edit from there.
           </p>
           <EntryList
+            {...entryList("action")}
             kinded
-            sb={sb}
-            entries={sb.entries.action}
-            onChange={(l) => setEntries("action", l)}
-            onPick={pickBasis}
             addLabel="Add action"
             namePlaceholder="Greatsword"
             textPlaceholder="Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) slashing damage."
@@ -1283,10 +1288,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
             The standard preamble is written for you in the block.
           </p>
           <EntryList
-            sb={sb}
-            entries={sb.entries.legendary}
-            onChange={(l) => setEntries("legendary", l)}
-            onPick={pickBasis}
+            {...entryList("legendary")}
             addLabel="Add legendary action"
             namePlaceholder="Detect"
             textPlaceholder="The creature makes a Wisdom (Perception) check."
@@ -1295,10 +1297,7 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
 
         <Section {...sec("lair", "Lair Actions", sb.entries.lair.length)}>
           <EntryList
-            sb={sb}
-            entries={sb.entries.lair}
-            onChange={(l) => setEntries("lair", l)}
-            onPick={pickBasis}
+            {...entryList("lair")}
             addLabel="Add lair action"
             namePlaceholder="Grasping Roots"
             textPlaceholder="What happens on initiative count 20."
@@ -1341,28 +1340,21 @@ export function MonsterMakerBody({ sb, onChange, onScore, row, synced }: Props) 
               </button>
             ))}
           </div>
-          <button type="button" className="mini danger" onClick={clearAll}>
+          <button
+            type="button"
+            className="mini danger"
+            onClick={() => onReplace(defaultStatBlock(), "clear", "Cleared.")}
+          >
             Clear
           </button>
-          {cleared && sb === cleared.blank && (
-            <span className="mm-note">
-              Cleared.{" "}
-              <button type="button" className="mini" onClick={undoClear}>
-                Put back {cleared.previous.name || "the old one"}
-              </button>
-            </span>
-          )}
-          {replaced && sb === replaced.block && (
-            <span className="mm-note">
-              Loaded {replaced.name}.{" "}
-              <button type="button" className="mini" onClick={undoLoad}>
-                Put back {replaced.previous.name || "the old one"}
-              </button>
-            </span>
-          )}
           {/* Here even when it is empty: a screen reader only speaks what
               changes in a status it already knows. */}
           <span className="mm-note" role="status">
+            {(undo?.press === "load" || undo?.press === "clear") && (
+              <span>
+                {undo.said} <PutBack undo={undo} onPutBack={onPutBack} />
+              </span>
+            )}
             {run && sb === run.now && run.changed > 0 && (
               <span>
                 Numbers changed in {run.changed}{" "}

@@ -774,14 +774,20 @@ export function parseStatBlock(input: string): ParseResult {
     const size = SIZES.find((s) => new RegExp(`^${s}\\b`, 'i').test(meta));
     if (size) block.size = size as SizeId;
     const type = typeIn(meta);
-    if (type) block.type = type;
+    /* "Humanoid (Goblinoid)" keeps its tag, which every export has a place for. */
+    const [, tag = ''] = /^[^,(]*?( \([^()]+\))/.exec(meta) ?? [];
+    if (type) block.type = type + tag;
     const alignmentIn = (line: string): string | undefined => [...ALIGNMENTS]
       .sort((a, b) => b.length - a.length)
       .find((a) => new RegExp(`\\b${a}\\b`, 'i').test(line));
     /* "Large aberration, lawful" over "evil" is one line in a narrow column. */
-    const alignment = alignmentIn(meta) ?? alignmentIn(`${meta} ${under[under.indexOf(meta) + 1] ?? ''}`);
+    const [, printed = ''] = /^[^,(]*(?:\([^()]*\)[^,]*)?, *(.+)/.exec(meta) ?? [];
+    const alignment = alignmentIn(meta) ?? alignmentIn(`${meta} ${under[under.indexOf(meta) + 1] ?? ''}`)
+      /* What the 2024 books call True Neutral. "Any neutral alignment" is something else. */
+      ?? (/\bneutral$/i.test(printed) ? 'True Neutral' : undefined);
     if (alignment) block.alignment = alignment;
-    report.took.push(`${block.size} ${block.type}, ${block.alignment}`);
+    else if (printed) report.unsure.push(`"${printed}" isn't an alignment the editor has, so it's set to ${block.alignment}`);
+    report.took.push(`${block.size} ${block.type}${alignment ? `, ${alignment}` : ''}`);
   } else {
     report.missing.push('Size, type and alignment');
   }
@@ -935,7 +941,7 @@ export function parseStatBlock(input: string): ParseResult {
   }
 
   const total = Object.values(block.entries).reduce((a, l) => a + l.length, 0);
-  if (total) report.took.push(`${total} traits and actions`);
+  if (total) report.took.push(total === 1 ? '1 trait or action' : `${total} traits and actions`);
   else report.missing.push('Traits and actions');
 
   /* An attack bonus far from what the abilities and proficiency allow is the

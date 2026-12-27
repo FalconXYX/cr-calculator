@@ -171,6 +171,9 @@ is('hit dice follow that HP', S.derive(sb, CR1).hitDice.average > 150, true);
 sb.acValue = 13; sb.hpValue = 75;
 
 console.log('\n--- line formatting ---');
+is('a defence with commas of its own is set apart from the others',
+  S.defencesText(['Cold', 'Bludgeoning, Piercing, and Slashing from nonmagical attacks', 'Fire']),
+  'Cold, Fire; Bludgeoning, Piercing, and Slashing from nonmagical attacks');
 is('speed lists only what it has',
   S.speedText({ walk: 30, burrow: 0, climb: 0, fly: 60, swim: 0, hover: true }),
   '30 ft., Fly 60 ft. (hover)');
@@ -263,7 +266,7 @@ is('markdown heads each action kind', md.includes('### Bonus Actions') && md.inc
 is('and orders them action, bonus, reaction',
   md.indexOf('### Actions') < md.indexOf('### Bonus Actions')
   && md.indexOf('### Bonus Actions') < md.indexOf('### Reactions'), true);
-is('markdown writes the legendary preamble', md.includes('can take 3 legendary actions'), true);
+is('markdown writes the legendary preamble', md.includes('The creature can take 3 legendary actions'), true);
 is('markdown omits empty lines like Skills', md.includes('**Skills**'), false);
 is('markdown keeps a line that has content', md.includes('**Damage Resistances** Cold'), true);
 is('every markdown line is quoted', md.split('\n').every((l) => l.startsWith('>')), true);
@@ -349,8 +352,6 @@ is('senses', at('npc_senses')?.current, 'Darkvision 60 ft., passive Perception 1
 is('condition immunities', at('npc_condition_immunities')?.current, 'Charmed');
 is('legendary count', at('npc_legendary_actions')?.current, 3);
 is('reactions flag is set', at('npcreactionsflag')?.current, 1);
-is('the save DC is read out of the actions', at('npc_spelldc')?.current, 11);
-is('the attack bonus too', at('npc_spellattackmod')?.current, 7);
 
 /* Roll20's skill keys are snake_case throughout. The source gist used
    String.replace, which only swaps the FIRST space, so "sleight of hand"
@@ -368,6 +369,8 @@ is('traits become trait rows', rows('npctrait').join(','), 'Amphibious');
 is('bonus actions ride with the actions, labelled',
   rows('npcaction').join(','), 'Claws,Shift (Bonus Action),Grasping Roots (Lair Action)');
 is('reactions get their own rows', rows('npcreaction').join(','), 'Parry');
+is('with their text where the sheet looks for it',
+  doc.attribs.find((x) => /^repeating_npcreaction_.*_desc$/.test(x.name))?.current, 'Adds 3 to AC.');
 is('legendary actions are preceded by the preamble',
   rows('npcaction-l').join(','), 'Legendary Actions,Tail Swipe');
 
@@ -427,6 +430,21 @@ is('a reach is not damage', parseDamage('reach 5 ft., one target.'), 0);
 is('a save DC is not damage', parseDamage('DC 15 Dexterity saving throw'), 0);
 is('a recharge note is not damage', parseDamage('Breath Weapon (Recharge 5-6)'), 0);
 is('negative modifiers cannot go below zero', parseDamage('(1d4 - 10)'), 0);
+is('healing and temporary hit points are not damage',
+  parseDamage('It regains 10 (3d6) Hit Points and gains 7 (2d6) temporary hp.'), 0);
+is('nor is what is taken off, or how long something lasts', parseDamage('It reduces the damage by 9 (1d12 + 3). '
+  + 'The target subtracts 3 (1d6) from its rolls and is Poisoned for 5 (1d10) minutes.'), 0);
+is('but the hit points a target loses are', parseDamage('The target loses 10 (3d6) hit points.'), 10);
+is('dice with no brackets round them are read',
+  parseDamage('Hit: 2d6 + 4 slashing damage plus 1d8 + 3 fire damage.'), 11 + 7);
+is('what only a rolled 20 brings is not every hit\u2019s', parseDamage('Hit: 25 (6d6 + 4) Piercing damage. If it rolled a 20, '
+  + 'the target is decapitated. One with no head takes an extra 27 (6d8) damage.'), 25);
+is('nor is what a critical hit brings',
+  parseDamage('Hit: 10 (2d6 + 3) damage. On a critical hit, the target takes an extra 7 (2d6) damage.'), 10);
+is('a roll for something else does not average the attack', parseDamage('Hit: 12 (4d4 + 2) Poison damage, '
+  + 'or 7 (2d4 + 2) Poison damage if Bloodied. After an hour, roll 1d6 for the disease.'), 12);
+is('nor does a table headed "1d4 Damage Type"',
+  parseDamage('Roll 1d4. 1d4 Damage Type 1 Acid 2 Cold. Each creature takes 21 (6d6) damage.'), 21);
 
 is('to hit is read', parseToHit('+5 to hit, reach 5 ft.'), 5);
 is('highest to hit wins', parseToHit('+5 to hit. Also +11 to hit.'), 11);
@@ -661,6 +679,15 @@ armoured.damageImmunities = ['Necrotic', 'Poison'];
 armoured.saves = ['dex', 'con'];
 const a = vibeCheck(armoured, blank);
 is('three resistances tick the row', a.next.traits['damageResistance'], true);
+is('however they are written', vibeCheck({
+  ...armoured, resistances: ['Bludgeoning', 'Piercing and Slashing from nonmagical attacks'],
+}, blank).next.traits['damageResistance'], true);
+is('but not what two forms have between them', vibeCheck({
+  ...armoured, resistances: ['Lightning and Thunder (Air only)', 'Piercing and Slashing (Earth only)'],
+}, blank).next.traits['damageResistance'], undefined);
+is('nor a choice between three', vibeCheck({
+  ...armoured, resistances: ['one of the following: Acid, Cold, and Fire'],
+}, blank).next.traits['damageResistance'], undefined);
 is('two immunities do not', a.next.traits['damageImmunity'] ?? false, false);
 is('two save proficiencies do not tick either',
   a.next.traits['saveProficiencies'] ?? false, false);
@@ -752,6 +779,52 @@ is('an unreadable multiattack is reported rather than guessed at',
   vu.report.skipped.some((x) => x.toLowerCase().includes('multiattack')), true);
 is('and the one attack stands in for the round', vu.next.primary[0], 10);
 
+console.log('\n--- vibe check: names that mislead ---');
+const entry = (name: string, text: string) => ({ id: name, name, text });
+const attack = (name: string, damage: number) => entry(name, `Melee Attack Roll: +7. Hit: ${damage} Slashing damage.`);
+const having = (entries: Partial<S.StatBlock['entries']>) => {
+  const sb = S.defaultStatBlock();
+  return vibeCheck({ ...sb, entries: { ...sb.entries, ...entries } }, blank);
+};
+const wyrm = having({
+  trait: [entry('Charge', 'It moves up to half its Speed toward an enemy.')],
+  action: [entry('Multiattack', 'It makes three attacks.'), attack('Rend', 10), attack('Claw', 4),
+    entry('Breath Weapon (Recharge 5\u20136)', 'Each creature in the cone has the Poisoned condition.')],
+  legendary: [entry('Pounce', 'It moves up to half its Speed, and it makes one Rend attack.'),
+    entry('Attack', 'It makes one claw attack.')],
+});
+is('a Pounce that is one more Rend is not the trait, nor a Charge that only moves or a breath that only poisons',
+  Object.keys(wyrm.next.traits).join(), '');
+is('and that Rend is counted', wyrm.next.extraDamage, 30);
+is('"attacks" are not a legendary action called Attack', wyrm.next.primary[0], 30);
+is('a trait whose damage is in the attacks stays one', Object.keys(having({
+  trait: [entry('Brute', ''), entry('Enlarge', ''), entry('Pounce', 'It can make one Bite attack if the target is Prone.')],
+}).next.traits).join(), 'brute,enlarge,pounce');
+is('"shortsword attacks" are the Shortsword +2', having({
+  action: [entry('Multiattack', 'It makes two shortsword attacks.'), attack('Shortsword +2', 8), attack('Bow', 9)],
+}).next.primary[0], 16);
+is('and "claw attacks" the action called Claw, not the legendary one', having({
+  action: [entry('Multiattack', 'It makes two claw attacks.'), attack('Bite', 20), attack('Claw', 4)],
+  legendary: [entry('Claw', 'It makes a weapon attack.')],
+}).next.primary[0], 8);
+is('a legendary action that makes "a" tail attack makes one',
+  having({ action: [attack('Tail', 9)], legendary: [entry('Swipe', 'The dragon makes a tail attack.')] }).next.extraDamage, 27);
+is('but an ally\u2019s attack is not its own, and one with its own reaction is', having({
+  action: [attack('Mace', 9), { ...entry('Riposte', 'It can use its reaction to make one Mace attack.'), kind: 'reaction' }],
+  legendary: [entry('Command Ally', 'If the ally can hear it, it can make one weapon attack as a reaction.')],
+}).next.extraDamage, 9);
+is('regeneration in hp is read', having({ trait: [entry('Regeneration', 'It regains 20 hp.')] }).next.traitValues['regeneration'], 20);
+
+const lists = having({ trait: [entry('Innate Spellcasting', 'Light.'), entry('Spellcasting', 'Fireball.')] });
+is('every spell list is left for you',
+  lists.report.skipped.some((x) => x.startsWith('**Innate Spellcasting** and **Spellcasting** aren\'t counted')), true);
+is('except one whose dice were counted',
+  having({ action: [entry('Spellcasting', 'Fireball (8d6 fire damage).')] }).report.skipped.join(), '');
+
+const started = performance.now();
+having({ action: [entry('Claw', `(1d6 ${'9'.repeat(100_000)}`), entry('Bite', ' '.repeat(100_000))] });
+is('100,000 digits or spaces in an entry hold nothing up', performance.now() - started < 2000, true);
+
 console.log('\n--- vibe check: one action a turn ---');
 /* A bandit has a scimitar and a crossbow and uses one of them, so adding
    both would score it as though it did both at once. */
@@ -779,6 +852,9 @@ is('which the report explains',
   vb.report.judged.some((x) => x.includes('round 1')), true);
 is('and what the three rounds average to',
   vb.report.judged.some((x) => x.includes('Averaged across the three')), true);
+breather.entries.action[2] = attack('Fire Breath (Recharge 5\u20136)', 20);
+is('a breath as strong as the routine is not called weaker',
+  vibeCheck(breather, blank).report.judged.some((x) => x.includes('worth no more than the routine\'s 20')), true);
 
 const flyer = S.defaultStatBlock();
 flyer.speeds = { walk: 0, burrow: 0, climb: 0, fly: 60, swim: 0, hover: false };
@@ -787,6 +863,10 @@ is('flying without reach does not earn the bonus',
   'flyAndRanged' in vibeCheck(flyer, blank).next.traits, false);
 is('and it says why',
   vibeCheck(flyer, blank).report.judged.some((x) => x.includes('has to land')), true);
+is('one action reads as one', vibeCheck(flyer, blank).report.judged.some((x) => x.startsWith('It has one action')), true);
+is('a breath in a line has the reach', vibeCheck({
+  ...flyer, entries: { ...flyer.entries, trait: [{ id: 'l', name: 'Breath', text: 'A 30-foot-long, 5-foot-wide Line.' }] },
+}, blank).next.traits['flyAndRanged'], true);
 
 flyer.entries.action.push({ id: 'b', name: 'Rock', text: 'Ranged Weapon Attack: +4 to hit, range 30/120 ft. Hit: 5 (1d6 + 2) bludgeoning damage.' });
 is('flying with a ranged attack does', vibeCheck(flyer, blank).next.traits['flyAndRanged'], true);
@@ -973,7 +1053,7 @@ brew.skills = { perception: 'expertise', stealth: 'proficient' };
 brew.initiative = 'proficient';
 brew.proficiencyBonus = 5;
 brew.speeds = { walk: 40, burrow: 0, climb: 20, fly: 80, swim: 0, hover: true };
-brew.resistances = ['Cold'];
+brew.resistances = ['Cold', 'Piercing from nonmagical attacks'];
 brew.damageImmunities = ['Fire'];
 brew.conditionImmunities = ['Frightened'];
 brew.senses = { darkvision: 120, blindsight: 60, tremorsense: 0, truesight: 0, blindBeyond: true };
@@ -1004,7 +1084,8 @@ is('Chaotic Evil is two letters', JSON.stringify(beast['alignment']), '["C","E"]
 is('an armour note becomes a source of AC',
   JSON.stringify(beast['ac']), '[{"ac":18,"from":["Natural Armor"]}]');
 is('hit dice are written out', JSON.stringify(beast['hp']), '{"average":200,"formula":"17d12 + 85"}');
-is('hovering is a flag on the speed', (beast['speed'] as Record<string, unknown>)['canHover'], true);
+is('hovering is a flag, and words beside the speed', JSON.stringify(beast['speed']),
+  '{"walk":40,"climb":20,"fly":{"number":80,"condition":"(hover)"},"canHover":true}');
 is('a speed of zero is left out', 'swim' in (beast['speed'] as object), false);
 is('saves carry their totals', JSON.stringify(beast['save']), '{"dex":"+5","con":"+10"}');
 is('and expertise survives as the bigger number',
@@ -1018,6 +1099,8 @@ is('blindsight says how blind', (beast['senses'] as string[])[0],
 is('telepathy hangs off the last language',
   (beast['languages'] as string[]).at(-1), 'Draconic; telepathy 120 ft.');
 is('damage words are lower case', JSON.stringify(beast['immune']), '["fire"]');
+is('and more than a word is text of its own, as its schema has it',
+  JSON.stringify(beast['resist']), '["cold",{"special":"Piercing from nonmagical attacks"}]');
 is('so are conditions', JSON.stringify(beast['conditionImmune']), '["frightened"]');
 is('bonus actions get their own list', (beast['bonus'] as unknown[]).length, 1);
 is('and so do reactions', (beast['reaction'] as unknown[]).length, 1);
@@ -1040,6 +1123,9 @@ is('three legendary actions is the default and goes unsaid',
   'legendaryActions' in bare, false);
 is('an empty list is left out entirely', 'trait' in bare, false);
 is('True Neutral is one letter', JSON.stringify(bare['alignment']), '["N"]');
+is('tags after the type are told apart from it',
+  JSON.stringify(toFiveToolsMonster({ ...plain, type: 'Humanoid (Goblinoid, Elf)' }, plainD, { cr: '1' })['type']),
+  '{"type":"humanoid","tags":["goblinoid","elf"]}');
 is('Unaligned is U',
   JSON.stringify(toFiveToolsMonster({ ...plain, alignment: 'Unaligned' }, plainD, { cr: '1' })['alignment']),
   '["U"]');

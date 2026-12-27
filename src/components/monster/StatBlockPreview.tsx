@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   ABILITIES, ABILITY_LABEL, ACTION_KIND_HEADING, ENTRY_HEADING, ENTRY_SECTIONS,
-  actionsByKind,
+  actionsByKind, defencesText,
   languagesText, legendaryIntro, metaText, savesText, sensesText, skillsText, sign, speedText,
 } from '../../lib/statblock.ts';
 import type { Derived, Entry, EntrySection, StatBlock } from '../../lib/statblock.ts';
@@ -125,10 +125,10 @@ export function StatBlockPreview({ sb, d, columns }: Props) {
 
       <OptLine label="Saving Throws" value={saves} />
       <OptLine label="Skills" value={skills} />
-      <OptLine label="Damage Vulnerabilities" value={sb.vulnerabilities.join(', ')} />
-      <OptLine label="Damage Resistances" value={sb.resistances.join(', ')} />
-      <OptLine label="Damage Immunities" value={sb.damageImmunities.join(', ')} />
-      <OptLine label="Condition Immunities" value={sb.conditionImmunities.join(', ')} />
+      <OptLine label="Damage Vulnerabilities" value={defencesText(sb.vulnerabilities)} />
+      <OptLine label="Damage Resistances" value={defencesText(sb.resistances)} />
+      <OptLine label="Damage Immunities" value={defencesText(sb.damageImmunities)} />
+      <OptLine label="Condition Immunities" value={defencesText(sb.conditionImmunities)} />
       <Line label="Senses">{sensesText(sb.senses, d.passivePerception)}</Line>
       <Line label="Languages">{languagesText(sb.languages, sb.telepathy)}</Line>
       <Line label="Challenge">{d.cr} ({d.xp} XP)</Line>

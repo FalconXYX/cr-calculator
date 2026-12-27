@@ -10,27 +10,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  configured, connect as openDrive, disconnect as closeDrive,
-  exchange, NeedsClick, preload, signedIn, whoAmI,
+  ACCOUNT_KEY, configured, connect as openDrive, disconnect as closeDrive,
+  exchange, NeedsClick, preload, signedIn, storedAccount, whoAmI,
 } from '../lib/googleDrive.ts';
 import type { Account } from '../lib/googleDrive.ts';
-import { digest, landSnapshot, localSnapshot, merge, SYNCED_KEYS } from '../lib/sync.ts';
+import {
+  land, LAST_KEY, lastRenamed, lastSync as storedLast, RENAMED_KEY, SENT_KEY, SYNCED_KEYS, unsent,
+} from '../lib/sync.ts';
+import type { Renamed } from '../lib/sync.ts';
 import { readStored, watchStored, writeStored } from './usePersistentState.ts';
 
 /** Whether this browser has ever connected, so a reload can pick up quietly. */
 const OPT_KEY = 'cr-calc-google-sync';
-/** Who connected, so a reload can show the account before Google is asked anything. */
-const ACCOUNT_KEY = 'cr-calc-google-account';
-/** When this browser last finished a sync, so a reload can say so. */
-const LAST_KEY = 'cr-calc-google-last-sync';
-
-function storedAccount(): Account {
-  const kept = readStored<Partial<Account> | null>(ACCOUNT_KEY, null);
-  return {
-    email: typeof kept?.email === 'string' ? kept.email : '',
-    name: typeof kept?.name === 'string' ? kept.name : '',
-  };
-}
 
 type SyncPhase =
   /** No client ID is configured, so there is nothing to show. */
@@ -39,7 +30,7 @@ type SyncPhase =
   | 'out'
   /** Talking to Google. */
   | 'working'
-  /** Signed in and up to date. */
+  /** Signed in, and as up to date as `waiting` and `error` say. */
   | 'ready';
 
 export interface GoogleSync {
@@ -47,6 +38,10 @@ export interface GoogleSync {
   phase: SyncPhase;
   account: Account | null;
   lastSync: number | null;
+  /** Something here is not on Drive yet, and it takes a click to send it. */
+  waiting: boolean;
+  /** What was given another name because a different record had the same one, until the next Sync now. */
+  renamed: Renamed[];
   error: string | null;
   connect: () => void;
   disconnect: () => void;
@@ -72,16 +67,12 @@ export function useGoogleSync(): GoogleSync {
     !available ? 'off' : readStored<boolean>(OPT_KEY, false) ? 'ready' : 'out');
   const [account, setAccount] = useState<Account | null>(() =>
     phase === 'ready' ? storedAccount() : null);
-  const [lastSync, setLastSync] = useState<number | null>(() => {
-    const at = phase === 'ready' ? readStored<unknown>(LAST_KEY, null) : null;
-    return typeof at === 'number' && Number.isFinite(at) ? at : null;
-  });
+  const [lastSync, setLastSync] = useState<number | null>(() =>
+    phase === 'ready' ? storedLast() : null);
+  const [waiting, setWaiting] = useState(() => phase === 'ready' && unsent());
+  const [renamed, setRenamed] = useState<Renamed[]>(() => (phase === 'ready' ? lastRenamed() : []));
   const [error, setError] = useState<string | null>(null);
 
-  /* What the remote is believed to hold. An edit is anything that does not
-     match it; without this the write below would read as an edit and sync
-     would chase its own tail. */
-  const sent = useRef('');
   /* Writes made by sync itself, which are not edits however much they look
      like them. */
   const landing = useRef(false);
@@ -89,15 +80,11 @@ export function useGoogleSync(): GoogleSync {
   const again = useRef(false);
   const ranAt = useRef(0);
   const timer = useRef<number | undefined>(undefined);
-  const alive = useRef(true);
   /* Bumped by signing out, so a sync still in flight finds out it no longer
      speaks for anyone and leaves the signed-out state alone. */
   const generation = useRef(0);
 
-  useEffect(() => () => {
-    alive.current = false;
-    if (timer.current !== undefined) window.clearTimeout(timer.current);
-  }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const runRef = useRef<(interactive: boolean) => Promise<void>>(async () => {});
 
@@ -107,50 +94,45 @@ export function useGoogleSync(): GoogleSync {
        arrived a moment after the upload started. */
     if (busy.current) { again.current = true; return; }
     /* Without a token only a click can get one, so anything else leaves the
-       edit waiting for the next press of Sync now. */
-    if (!interactive && !signedIn()) return;
+       edit waiting for the next press of Sync now, and says so. */
+    if (!interactive && !signedIn()) { setWaiting(unsent()); return; }
     busy.current = true;
     const gen = generation.current;
     const stale = () => gen !== generation.current;
+    const isRenewing = !signedIn();
     ranAt.current = Date.now();
-    if (alive.current) { setPhase('working'); setError(null); }
+    setPhase('working');
+    setError(null);
+    if (interactive) { writeStored(RENAMED_KEY, null); setRenamed([]); }
 
     try {
-      const merged = await exchange((theirs) => merge(localSnapshot(), theirs), interactive);
+      const uploaded = await exchange(interactive);
       if (stale()) return;
       landing.current = true;
-      let behind: boolean;
       try {
-        behind = landSnapshot(merged);
+        /* The remote holds what was uploaded. An edit kept from during the
+           upload is not on it yet, so it goes up in another exchange. */
+        if (land(uploaded)) again.current = true;
       } finally {
         landing.current = false;
       }
-      /* The remote holds what was uploaded. An edit kept from during the
-         upload is not on it yet, so it goes up in another exchange. */
-      sent.current = digest(merged);
-      if (behind) again.current = true;
       const at = Date.now();
       writeStored(LAST_KEY, at);
-      if (alive.current) { setLastSync(at); setPhase('ready'); }
-      /* Browsers connected before the account was kept have none on file. */
-      if (interactive && readStored<unknown>(ACCOUNT_KEY, null) === null) {
+      setLastSync(at);
+      /* The window that renews access lists every account, not only the last one. */
+      if (isRenewing) {
         const who = await whoAmI();
         if (stale()) return;
-        writeStored(ACCOUNT_KEY, who);
-        if (alive.current) setAccount(who);
+        if (who.email) { writeStored(ACCOUNT_KEY, who); setAccount(who); }
       }
     } catch (caught) {
       if (stale()) return;
       /* The token ran out partway through. Same as above: it waits for a click. */
-      if (caught instanceof NeedsClick) {
-        if (alive.current) setPhase('ready');
-      } else if (alive.current) {
-        setError(reason(caught));
-        setPhase(signedIn() ? 'ready' : 'out');
-      }
+      if (!(caught instanceof NeedsClick)) setError(reason(caught));
     } finally {
       busy.current = false;
-      if (again.current && alive.current) {
+      if (!stale()) { setWaiting(unsent()); setPhase('ready'); }
+      if (again.current) {
         again.current = false;
         void runRef.current(false);
       }
@@ -160,26 +142,51 @@ export function useGoogleSync(): GoogleSync {
   runRef.current = run;
 
   const schedule = useCallback(() => {
-    if (timer.current !== undefined) window.clearTimeout(timer.current);
+    window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      timer.current = undefined;
-      /* Cheaper than an upload, and most writes on these keys turn out to
-         change nothing: loading a profile rewrites the same map. */
-      if (digest(localSnapshot()) === sent.current) return;
-      void runRef.current(false);
+      /* Another tab's sync writes these keys too, and leaves nothing to send. */
+      if (unsent()) void runRef.current(false);
     }, SETTLE_MS);
+  }, []);
+
+  /* Nothing local is deleted. Signing out stops the copying; it is not a way
+     to throw away your monsters, and somebody who meant that would be very
+     surprised to have done it by accident. */
+  const leave = useCallback(() => {
+    generation.current++;
+    window.clearTimeout(timer.current);
+    closeDrive();
+    setPhase('out');
+    setAccount(null);
+    setLastSync(null);
+    setWaiting(false);
+    setRenamed([]);
+    setError(null);
   }, []);
 
   /* ---- An edit means a push ---- */
 
   useEffect(() => {
-    if (phase === 'off' || phase === 'out') return;
+    if (phase === 'off') return;
+    if (phase === 'out') {
+      /* Another tab signed this browser in. */
+      return watchStored((key) => {
+        if (key !== LAST_KEY || !readStored<boolean>(OPT_KEY, false)) return;
+        setPhase('ready');
+        setAccount(storedAccount());
+        setLastSync(storedLast());
+        setWaiting(unsent());
+      });
+    }
     return watchStored((key) => {
+      if (key === RENAMED_KEY) setRenamed((shown) => [...shown, ...lastRenamed()]);
       if (landing.current) return;
-      if (!SYNCED_KEYS.includes(key)) return;
-      schedule();
+      if (SYNCED_KEYS.includes(key)) schedule();
+      /* Another tab synced, or signed this browser out. */
+      if (key === LAST_KEY) { setLastSync(storedLast()); setWaiting(unsent()); }
+      if (key === OPT_KEY && !readStored<boolean>(OPT_KEY, false)) leave();
     });
-  }, [phase, schedule]);
+  }, [phase, schedule, leave]);
 
   /* ---- Coming back to the tab means a pull ---- */
 
@@ -215,47 +222,38 @@ export function useGoogleSync(): GoogleSync {
          otherwise schedule a push that arrives to find sign-in half done and
          reports it as a failure. */
       busy.current = true;
-      let who: Account;
+      const gen = generation.current;
       try {
-        who = await openDrive();
+        const who = await openDrive();
+        if (gen !== generation.current) return;
+        setAccount(who);
+        writeStored(ACCOUNT_KEY, who);
+        writeStored(OPT_KEY, true);
       } catch (caught) {
-        busy.current = false;
         again.current = false;
-        if (!alive.current) return;
+        if (gen !== generation.current) return;
         setError(reason(caught));
         setPhase('out');
         return;
+      } finally {
+        busy.current = false;
       }
-      busy.current = false;
-      if (!alive.current) return;
-      setAccount(who);
-      writeStored(ACCOUNT_KEY, who);
-      writeStored(OPT_KEY, true);
       await runRef.current(true);
     })();
   }, []);
 
   const disconnect = useCallback(() => {
-    generation.current++;
     writeStored(OPT_KEY, false);
     writeStored(ACCOUNT_KEY, null);
     writeStored(LAST_KEY, null);
-    sent.current = '';
-    if (timer.current !== undefined) {
-      window.clearTimeout(timer.current);
-      timer.current = undefined;
-    }
-    setPhase('out');
-    setAccount(null);
-    setLastSync(null);
-    setError(null);
-    /* Nothing local is deleted. Signing out stops the copying; it is not a
-       way to throw away your monsters, and somebody who meant that would be
-       very surprised to have done it by accident. */
-    void closeDrive();
-  }, []);
+    /* What this account holds says nothing about what the next one does. */
+    writeStored(SENT_KEY, null);
+    leave();
+  }, [leave]);
 
   const syncNow = useCallback(() => { void run(true); }, [run]);
 
-  return { available, phase, account, lastSync, error, connect, disconnect, syncNow };
+  return {
+    available, phase, account, lastSync, waiting, renamed, error, connect, disconnect, syncNow,
+  };
 }

@@ -9,7 +9,7 @@
    numbers follow: the monster's two settings, and a note on the entry for each
    number that follows some other ability, or nothing. */
 
-import { DICE, SAVE_DC_PATTERNS, TO_HIT_PATTERNS } from './damageText.ts';
+import { DICE, SAVE_DC_PATTERNS, TO_HIT_PATTERNS, toNumber } from './damageText.ts';
 import { ABILITIES, ENTRY_SECTIONS, abilityMod, sign } from './statblock.ts';
 import type { Ability, Basis, D20Kind, Entry, StatBlock } from './statblock.ts';
 
@@ -55,9 +55,6 @@ const PATTERNS: Record<D20Kind, readonly RegExp[]> = {
   escapeDc: [/\bescape\s+DC\s*(\d+)/gi],
 };
 
-/** An en dash or a minus sign is a minus, and Number reads neither. */
-const toNumber = (digits: string): number => Number(digits.replace(/[\u2013\u2212]/, '-'));
-
 function firstNumber(text: string, kind: D20Kind): number | undefined {
   const matches = PATTERNS[kind].flatMap((pattern) => [...text.matchAll(pattern)]);
   const [first] = matches.sort((a, b) => a.index - b.index);
@@ -88,7 +85,7 @@ function firstModifier(text: string): number | 'none' | undefined {
 
 /** "using Charisma as the spellcasting ability", or the older "spellcasting ability is Charisma". */
 const SPELLCASTING_ABILITY =
-  /(\w{3})\w* as (?:the |its )?spellcasting ability|spellcasting ability is (\w{3})/i;
+  /\b(\w{3})\w* as (?:the |its )?spellcasting ability|spellcasting ability is (\w{3})/i;
 
 function spellcastingAbilityIn(text: string): Ability | undefined {
   const match = SPELLCASTING_ABILITY.exec(text);

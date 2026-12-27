@@ -10,16 +10,19 @@
    database would mean an account system, somewhere to run it, a row per
    person and a copy of everybody's monsters sitting on a disk we are
    responsible for. This way the data stays the user's: it is in their Drive,
-   under their quota, and revoking the app's access in their Google settings
-   is the whole of deleting it. The cost is that it is per-application rather
-   than shareable, which for a shelf of private homebrew is not a cost.
+   under their quota, and they can delete it from the Manage apps page of
+   their Drive settings. The cost is that it is per-application rather than
+   shareable, which for a shelf of private homebrew is not a cost.
 
    Tokens are kept in memory only, never in storage. An access token in
    localStorage is a bearer credential sitting where any script on the page
    can read it; losing one on a refresh is cheap by comparison. */
 
-import { digest, emptySnapshot, reviveSnapshot } from './sync.ts';
+import {
+  digest, emptySnapshot, giveIds, idsByName, localSnapshot, merge, reviveSnapshot, toFile,
+} from './sync.ts';
 import type { Snapshot } from './sync.ts';
+import { readStored } from '../hooks/usePersistentState.ts';
 
 /* ---------------- Google Identity Services, minimally typed ---------------- */
 
@@ -31,8 +34,14 @@ interface TokenResponse {
   error_description?: string;
 }
 
+interface TokenRequest {
+  prompt?: string;
+  /** Whose access it is, which saves them picking the account again. */
+  login_hint?: string;
+}
+
 interface TokenClient {
-  requestAccessToken: (overrides?: { prompt?: string }) => void;
+  requestAccessToken: (overrides?: TokenRequest) => void;
 }
 
 interface Identity {
@@ -44,7 +53,6 @@ interface Identity {
         callback: (response: TokenResponse) => void;
         error_callback?: (error: { type?: string; message?: string }) => void;
       }) => TokenClient;
-      revoke: (token: string, done?: () => void) => void;
     };
   };
 }
@@ -65,7 +73,8 @@ const GSI = 'https://accounts.google.com/gsi/client';
  * does not authorise anything. Baked in at build time from the environment.
  */
 function clientId(): string {
-  const baked = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  /* Outside a Vite build, in the tests, there is no `env`. */
+  const baked: unknown = import.meta.env?.VITE_GOOGLE_CLIENT_ID;
   return typeof baked === 'string' ? baked.trim() : '';
 }
 
@@ -75,6 +84,17 @@ export const configured = (): boolean => clientId() !== '';
 export interface Account {
   email: string;
   name: string;
+}
+
+/** Who connected, so a reload can show the account before Google is asked anything. */
+export const ACCOUNT_KEY = 'cr-calc-google-account';
+
+export function storedAccount(): Account {
+  const kept = readStored<Partial<Account> | null>(ACCOUNT_KEY, null);
+  return {
+    email: typeof kept?.email === 'string' ? kept.email : '',
+    name: typeof kept?.name === 'string' ? kept.name : '',
+  };
 }
 
 /* ---------------- Loading the script ---------------- */
@@ -130,7 +150,7 @@ function settle(response: TokenResponse): void {
     waiting.ok(response.access_token);
     return;
   }
-  waiting.no(new Error(response.error_description || response.error || 'Google declined the request.'));
+  waiting.no(new Error(response.error_description || 'Google did not give this page access.'));
 }
 
 async function tokenClient(): Promise<TokenClient> {
@@ -157,7 +177,7 @@ async function tokenClient(): Promise<TokenClient> {
 export class NeedsClick extends Error {}
 
 /** Opens Google's window, so only ever from a click. */
-async function ask(overrides: { prompt?: string }): Promise<string> {
+async function ask(overrides: TokenRequest): Promise<string> {
   const c = await tokenClient();
   if (pending) throw new Error('Already waiting on Google sign-in.');
   return new Promise<string>((ok, no) => {
@@ -183,7 +203,7 @@ async function ask(overrides: { prompt?: string }): Promise<string> {
 async function token(interactive: boolean): Promise<string> {
   if (held && held.until > Date.now()) return held.value;
   if (!interactive) throw new NeedsClick('Waiting for a click to reach Google.');
-  return ask({ prompt: '' });
+  return ask({ prompt: '', login_hint: storedAccount().email || undefined });
 }
 
 /* ---------------- Talking to Drive ---------------- */
@@ -194,10 +214,10 @@ async function call(path: string, init: RequestInit = {}, interactive = false): 
   const send = () => fetch(path, {
     ...init,
     headers: { ...(init.headers ?? {}), Authorization: `Bearer ${bearer}` },
-  });
+  }).catch(() => { throw new Error('Could not reach Google Drive. Check the connection and try again.'); });
 
   let response = await send();
-  if (response.status === 401 || response.status === 403) {
+  if (response.status === 401) {
     /* The token we were holding has been revoked or has aged out early. Drop
        it and ask once more; a second refusal is a real one. */
     held = null;
@@ -205,28 +225,30 @@ async function call(path: string, init: RequestInit = {}, interactive = false): 
     response = await send();
   }
   if (!response.ok) {
-    const body = await response.text().catch(() => '');
-    throw new Error(`Drive said ${response.status}. ${body.slice(0, 200)}`.trim());
+    const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+    const why = body?.error?.message;
+    throw new Error(why ? `Google Drive says: ${why}` : `Google Drive answered with error ${response.status}.`);
   }
   return response;
 }
 
+/** An answer in full. One that breaks off is an error: read as empty, it would be written over. */
+const read = <T>(response: Response): Promise<T> => response.json().catch(() => {
+  throw new Error('The connection to Google Drive broke off halfway. Try again.');
+}) as Promise<T>;
+
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 
-let fileId: string | null = null;
-
-/** The id of our one file, or null if it has never been written. */
+/** The id of our one file, or null if there is none. Asked every time, since it can be deleted from Drive. */
 async function find(interactive: boolean): Promise<string | null> {
-  if (fileId) return fileId;
   const query = encodeURIComponent(`name = '${FILENAME}' and trashed = false`);
   const response = await call(
     `${DRIVE}/files?spaces=appDataFolder&q=${query}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`,
     {}, interactive,
   );
-  const body = await response.json() as { files?: { id?: string }[] };
-  fileId = body.files?.[0]?.id ?? null;
-  return fileId;
+  const { files } = await read<{ files?: { id?: string }[] }>(response);
+  return files?.[0]?.id ?? null;
 }
 
 /**
@@ -257,40 +279,24 @@ export function preload(): void {
   tokenClient().catch(() => { /* the click that needs it will report the failure */ });
 }
 
-export async function disconnect(): Promise<void> {
-  const bearer = held?.value;
+/**
+ * Lets go of the token, which is nowhere but here. The permission behind it
+ * stays with Google, because taking that back would sign out every device.
+ */
+export function disconnect(): void {
   held = null;
-  client = null;
-  fileId = null;
-  pending = null;
-  if (!bearer) return;
-  try {
-    const api = await loadIdentity();
-    await new Promise<void>((done) => {
-      let settled = false;
-      const finish = () => { if (!settled) { settled = true; done(); } };
-      /* Revoking is a courtesy to the user, not a step we let them wait on. */
-      window.setTimeout(finish, 2000);
-      api.accounts.oauth2.revoke(bearer, finish);
-    });
-  } catch { /* already gone, as far as anyone here can tell */ }
+  settle({ error_description: 'Signed out.' });
 }
 
-/** What is up there, or an empty snapshot if nothing is. */
-export async function pull(interactive = false): Promise<Snapshot> {
-  const id = await find(interactive);
-  if (!id) return emptySnapshot();
-  const response = await call(`${DRIVE}/files/${id}?alt=media`, {}, interactive);
-  const raw = await response.json().catch(() => null) as unknown;
-  return reviveSnapshot(raw);
-}
+const pull = async (file: string): Promise<Snapshot> =>
+  reviveSnapshot(await read<unknown>(await call(`${DRIVE}/files/${file}?alt=media`)), idsByName());
 
-async function push(snap: Snapshot): Promise<void> {
-  const body = JSON.stringify(snap);
-  const id = await find(false);
+/** Writes the file, making it if there is none. */
+async function push(file: string | null, snap: Snapshot): Promise<void> {
+  const body = JSON.stringify(toFile(snap));
 
-  if (id) {
-    await call(`${UPLOAD}/files/${id}?uploadType=media`, {
+  if (file) {
+    await call(`${UPLOAD}/files/${file}?uploadType=media`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body,
@@ -315,28 +321,28 @@ async function push(snap: Snapshot): Promise<void> {
     '',
   ].join('\r\n');
 
-  const response = await call(`${UPLOAD}/files?uploadType=multipart&fields=id`, {
+  await call(`${UPLOAD}/files?uploadType=multipart&fields=id`, {
     method: 'POST',
     headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
     body: multipart,
   });
-  const made = await response.json() as { id?: string };
-  fileId = made.id ?? null;
 }
 
 /**
- * One round trip: read, fold, write back if the fold changed anything.
+ * One round trip: read, merge, write back if the merge changed anything.
  *
  * Pull before every push rather than only on connect. Two devices left open
  * both push, and a push that has not looked first is how one of them loses an
  * afternoon.
+ *
+ * Only the first request may open Google's window. The token it leaves behind
+ * is gone by the next one only if somebody signed out in between.
  */
-export async function exchange(
-  fold: (theirs: Snapshot) => Snapshot,
-  interactive = false,
-): Promise<Snapshot> {
-  const theirs = await pull(interactive);
-  const merged = fold(theirs);
-  if (digest(merged) !== digest(theirs)) await push(merged);
+export async function exchange(interactive = false): Promise<Snapshot> {
+  const file = await find(interactive);
+  giveIds();
+  const theirs = file ? await pull(file) : emptySnapshot();
+  const merged = merge(localSnapshot(), theirs);
+  if (digest(merged) !== digest(theirs)) await push(file, merged);
   return merged;
 }

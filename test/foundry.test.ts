@@ -9,7 +9,7 @@ import { done, is } from './helpers.ts';
 import * as S from '../src/lib/statblock.ts';
 import { CR_TABLE } from '../src/lib/crTable.ts';
 import {
-  crNumber, damageParts, descriptionHtml, foundryFilename, proficiencyForCr,
+  crNumber, damageParts, descriptionHtml, foundryFilename,
   readAttack, readName, readSave, toFoundry, toFoundryJson,
 } from '../src/lib/foundry.ts';
 
@@ -45,6 +45,9 @@ is('and is filed as melee', javelin.kind, 'melee');
 is('a 2014 spell attack reads', readAttack('Ranged Spell Attack: +7 to hit, range 120 ft., one target. Hit: 10 (3d6) fire damage.')!.kind, 'ranged');
 is('so does a bare "Melee Attack:"', readAttack('Melee Attack: +3 to hit, reach 5 ft., one target. Hit: 1 piercing damage.')!.bonus, 3);
 is('negative bonuses survive', readAttack('Melee Attack Roll: -1, reach 5 ft. Hit: 1 Bludgeoning damage.')!.bonus, -1);
+const slam = readAttack('MWA: \u22121, reach 5 ft. Hit: 2d6 \u2212 1 slashing damage.')!;
+is('homebrew\'s short form reads, with either minus sign and no brackets',
+  `${slam.kind} ${slam.bonus}, ${slam.damage[0]!.number}d${slam.damage[0]!.denomination} ${slam.damage[0]!.bonus}`, 'melee -1, 2d6 -1');
 is('a flat hit is a custom formula', readAttack('Melee Attack Roll: +2, reach 5 ft. Hit: 1 Bludgeoning damage.')!.damage[0]!.custom.formula, '1');
 is('a summon whose bonus is the caster\'s reads as no attack',
   readAttack('Melee Attack Roll: Bonus equals your spell attack modifier, reach 5 ft.'), null);
@@ -53,6 +56,8 @@ is('spellcasting is not an attack',
 
 is('"or" replaces rather than adds',
   damageParts('5 (1d6 + 2) Slashing damage, or 6 (1d8 + 2) Slashing damage if used with two hands.').length, 1);
+is('healing is not rolled as damage',
+  damageParts('7 (2d6) Necrotic damage, and the wisp regains 10 (3d6) Hit Points.').length, 1);
 is('a rider in the next sentence is not the hit',
   damageParts('7 (1d8 + 3) Piercing damage. The target must succeed on a DC 13 save or take 7 (2d6) Poison damage.').length, 1);
 
@@ -67,8 +72,12 @@ const old = readSave('Each creature in a 30-foot-radius Sphere must make a DC 15
 is('a 2014 save ability', old.ability, 'con');
 is('and DC', old.dc, 15);
 is('"half as much" is half', old.onSave, 'half');
+is('and "half damage on a success"', readSave('DC 12 Strength saving throw or take 11 (2d8 + 2) bludgeoning damage, or half damage on a success.')!.onSave, 'half');
+is('but not healing by half the damage dealt', readSave('DC 12 Strength saving throw or take 11 (2d8 + 2) necrotic damage. It regains half the damage dealt.')!.onSave, 'none');
 is('a sphere', `${old.area!.type} ${old.area!.size}`, 'sphere 30');
 is('its damage', old.damage[0]!.types[0], 'thunder');
+is('and so does homebrew\'s', JSON.stringify(readSave('Each creature must make a DC 18 Dex save, taking 45 (10d8) fire damage on a failure or half that on a success.'),
+  ['ability', 'dc', 'onSave']), '{"ability":"dex","dc":18,"onSave":"half"}');
 is('a save with no damage is none on success',
   readSave('The target must succeed on a DC 13 Wisdom saving throw or have the Frightened condition.')!.onSave, 'none');
 is('a line keeps its width',
@@ -98,14 +107,9 @@ is('paragraphs and italic labels',
   '<p><em>Melee Attack Roll:</em> +5, reach 5 ft. <em>Hit:</em> 7 (1d8 + 3) Piercing damage.</p><p>It &lt;bites&gt;.</p>');
 is('"Hit or Miss:" is one label', descriptionHtml('Hit or Miss: It returns.'), '<p><em>Hit or Miss:</em> It returns.</p>');
 
-console.log('\n--- ratings and proficiency ---');
+console.log('\n--- ratings ---');
 is('1/8 is a number', crNumber('1/8'), 0.125);
 is('17 is 17', crNumber('17'), 17);
-is('CR 0 has +2', proficiencyForCr(0), 2);
-is('CR 4 has +2', proficiencyForCr(4), 2);
-is('CR 5 has +3', proficiencyForCr(5), 3);
-is('CR 17 has +6', proficiencyForCr(17), 6);
-is('CR 30 has +9', proficiencyForCr(30), 9);
 
 console.log('\n--- the actor ---');
 const brew = S.defaultStatBlock();
@@ -122,7 +126,8 @@ brew.skills = { perception: 'expertise', stealth: 'proficient' };
 brew.initiative = 'proficient';
 brew.proficiencyBonus = 5;
 brew.speeds = { walk: 40, burrow: 0, climb: 20, fly: 80, swim: 0, hover: true };
-brew.resistances = ['Cold', 'Bludgeoning from nonmagical attacks'];
+brew.resistances = ['Fire', 'Bludgeoning from nonmagical attacks that aren\'t adamantine or silvered',
+  'Slashing from nonmagical attacks not made with cold iron'];
 brew.damageImmunities = ['Fire'];
 brew.conditionImmunities = ['Frightened'];
 brew.senses = { darkvision: 120, blindsight: 60, tremorsense: 0, truesight: 0, blindBeyond: true };
@@ -189,8 +194,10 @@ is('senses for 5.x', sys.attributes.senses.blindsight, 60);
 is('an absent sense is null', sys.attributes.senses.ranges.truesight, null);
 is('blind beyond is said', sys.attributes.senses.special, 'Blind beyond blindsight radius');
 
-is('a damage type is a key', JSON.stringify(sys.traits.dr.value), '["cold"]');
-is('anything else is custom text', sys.traits.dr.custom, 'Bludgeoning from nonmagical attacks');
+is('damage types are keys', JSON.stringify(sys.traits.dr.value), '["bludgeoning","fire"]');
+is('and so is what gets past them', JSON.stringify(sys.traits.dr.bypasses), '["ada","mgc","sil"]');
+is('an exception it has no key for is custom text',
+  sys.traits.dr.custom, 'Slashing from nonmagical attacks not made with cold iron');
 is('immunities', JSON.stringify(sys.traits.di.value), '["fire"]');
 is('conditions', JSON.stringify(sys.traits.ci.value), '["frightened"]');
 is('languages are keys', JSON.stringify(sys.traits.languages.value), '["common","draconic","deep"]');
@@ -257,7 +264,6 @@ console.log('\n--- a block whose proficiency bonus disagrees with its rating ---
 /* Rated CR 1 (+2) but written with +4: dnd5e would show +2 everywhere. */
 const off = S.derive(brew, rowFor('1'));
 const offSys = (toFoundry(brew, off, { random: seeded() }) as Json)['system'];
-is('dnd5e would give +2', proficiencyForCr(1), 2);
 is('so a proficient save carries the +3 difference', offSys.abilities.dex.bonuses.save, '3');
 is('an unproficient save carries nothing', offSys.abilities.str.bonuses.save, '');
 is('expertise carries it twice', offSys.skills.prc.bonuses.check, '6');

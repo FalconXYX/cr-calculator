@@ -58,6 +58,10 @@ function report(status: string, p: number): void {
  */
 function recogniser(): Promise<Worker> {
   worker ??= import('tesseract.js')
+    /* Safari and Firefox remember a failed import, so asking again takes a new page. */
+    .catch(() => {
+      throw new Error('The picture reader could not be fetched. Check your connection, then reload the page.');
+    })
     .then((t) => t.createWorker('eng', 1, {
       logger: (m: { status?: string; progress?: number }) => {
         if (typeof m.progress === 'number') report(m.status ?? '', m.progress);

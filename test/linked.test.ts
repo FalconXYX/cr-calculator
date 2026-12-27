@@ -315,6 +315,10 @@ for (const words of [
   is(`- "${words}" is read`, shownPick(mage.entries.action[0]!, mage), 'cha');
 }
 
+const started = performance.now();
+settingsOf(block({}, 2, 'x'.repeat(100_000)));
+is('- and a word 100,000 letters long holds nothing up', performance.now() - started < 1000, true);
+
 console.log('\n--- filling numbers in ---');
 
 const preset = (id: string, sb: StatBlock): Entry =>
