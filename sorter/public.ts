@@ -3,6 +3,8 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { layout, rng } from './common.ts';
 import type { Ent, Mon, Section } from './common.ts';
 const DIR = process.argv[2] ?? '/tmp/cr-review-read/dl/homebrew';
+/* SECOND=1: round two's exam, 500 other creatures, none with the name or id of one in the first 500. */
+const SECOND = !!process.env.SECOND;
 const AB: Record<string, string> = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 const ATK: Record<string, string> = { mw: 'Melee Weapon Attack:', rw: 'Ranged Weapon Attack:', 'mw,rw': 'Melee or Ranged Weapon Attack:', ms: 'Melee Spell Attack:', rs: 'Ranged Spell Attack:', 'ms,rs': 'Melee or Ranged Spell Attack:', m: 'Melee Attack Roll:', r: 'Ranged Attack Roll:', 'm,r': 'Melee or Ranged Attack Roll:' };
 const cap = (s: string) => s.replace(/^\w/, (c) => c.toUpperCase());
@@ -104,7 +106,13 @@ for (const f of readdirSync(DIR).sort()) {
   const d = JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8'));
   for (const c of d.monster ?? []) { total++; try { const m = monster(c, `${f}:${all.length}`); if (m) all.push(m); } catch { /* a shape this does not print */ } }
 }
-const r = rng('public500');
+const r = rng(SECOND ? 'public500-round2' : 'public500');
 for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [all[i], all[j]] = [all[j]!, all[i]!]; }
-writeFileSync(new URL('./data/exam-public.jsonl', import.meta.url), all.slice(0, 500).map((m) => JSON.stringify(layout(m, m.id))).join('\n') + '\n');
-console.log('public', total, 'creatures,', all.length, 'usable, 500 drawn');
+let drawn = all;
+if (SECOND) {
+  const first = readFileSync(new URL('./data/exam-public.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const seen = new Set(first.flatMap((x) => [x.id, x.monster.toLowerCase()]));
+  drawn = all.filter((m) => { const n = m.name.toLowerCase(); if (seen.has(m.id) || seen.has(n)) return false; seen.add(n); return true; });
+}
+writeFileSync(new URL(`./data/exam-public${SECOND ? '-2' : ''}.jsonl`, import.meta.url), drawn.slice(0, 500).map((m) => JSON.stringify(layout(m, m.id))).join('\n') + '\n');
+console.log('public', total, 'creatures,', all.length, 'usable,', Math.min(500, drawn.length), 'drawn');

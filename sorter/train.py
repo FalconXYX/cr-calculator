@@ -1,4 +1,4 @@
-"""python train.py <minutes> : trains on data/gen, keeps the best by validation, writes model.bin (8-bit) and data/py-preds.jsonl from it."""
+"""python train.py <minutes> [device] [start weights] [peak rate] : trains on data/gen, keeps the best by validation, writes model.bin (8-bit) and data/py-preds.jsonl from it."""
 import json, random, sys, time, re, glob, math, struct
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 
@@ -150,15 +150,17 @@ if __name__ == '__main__':
     train += pics * 10
     print('train', len(train), 'pics', len(pics), 'val', len(val), len(vp), flush=True)
     net = Net().to(dev)
+    if len(sys.argv) > 3: net.load_state_dict(torch.load(sys.argv[3], map_location=dev))
+    rate = float(sys.argv[4]) if len(sys.argv) > 4 else 4e-3
     print('parameters', sum(p.numel() for p in net.parameters()), flush=True)
-    opt = torch.optim.AdamW(net.parameters(), lr=4e-3, weight_decay=0.01)
+    opt = torch.optim.AdamW(net.parameters(), lr=rate, weight_decay=0.01)
     best, start, step, checked, tot, seen = -1, time.time(), 0, 0, 0, 0
     bs = []
     while True:
         if not bs: bs = batches(train, 80, True)
         b = bs.pop()
         done = (time.time() - start) / (minutes * 60)   # the schedule follows the clock, so a run always ends annealed
-        for g in opt.param_groups: g['lr'] = 4e-3 * min(1, (step + 1) / 100) * (0.02 + 0.98 * (1 + math.cos(math.pi * min(1, done))) / 2)
+        for g in opt.param_groups: g['lr'] = rate * min(1, (step + 1) / 100) * (0.02 + 0.98 * (1 + math.cos(math.pi * min(1, done))) / 2)
         net.train()
         logits, rows, ends = net(b, dev)
         y = torch.cat([x[2] for x in b]).to(dev)

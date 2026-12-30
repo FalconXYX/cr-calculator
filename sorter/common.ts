@@ -10,7 +10,7 @@ export type Section = 'trait' | 'action' | 'bonus' | 'reaction' | 'legendary' | 
 export interface Ent { section: Section; name: string; text: string }
 export interface Mon { id: string; name: string; meta: string; top: [string, string][]; scores: number[]; mid: [string, string][]; uses: number; entries: Ent[] }
 /** label: 'S:<section>' entry starts, 'C' continuation, 'H' heading, 'F' header field, 'J' flavour/junk. */
-export interface Line { t: string; label: string; style?: 'title' | 'heading' | 'meta' | 'junk' | 'label'; name?: string }
+export interface Line { t: string; label: string; style?: 'title' | 'heading' | 'meta' | 'junk' | 'label'; name?: string; cut?: number }
 export interface Flags { width: number; two: boolean; heading: string; dropped: boolean; markdown: boolean; blank: boolean; stop: string; ownLine: boolean; flavour: boolean; footer: boolean; shuffled: boolean; wording: '2014' | '2024' }
 export interface Example { id: string; monster: string; flags: Flags; lines: Line[]; truth: Ent[] }
 

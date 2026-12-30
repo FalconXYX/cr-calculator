@@ -5,7 +5,7 @@ const raw = (p: string) => readFileSync(new URL(`./data/${p}`, import.meta.url),
 const L = (p: string) => raw(p).trim().split('\n').map((l) => JSON.parse(l));
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const mons = openMonsters(); const by = new Map(mons.map((m) => [m.name.toLowerCase(), m]));
-const out = L('pictures-train.jsonl').filter((x) => splitOf(x.monster) !== 'train');
+const out = [...L('pictures-train.jsonl'), ...L('pictures-train2.jsonl')].filter((x) => splitOf(x.monster) !== 'train');
 console.log('outside-group names:', out.length, 'of which real held-out monsters:', out.filter((x) => by.has(x.monster.toLowerCase())).length, out.slice(0, 8).map((x) => x.monster));
 const held = mons.filter((m) => splitOf(m.name) !== 'train'), train = mons.filter((m) => splitOf(m.name) === 'train');
 const T = norm(train.map((m) => m.entries.map((e) => e.text).join(' ')).join(' '));

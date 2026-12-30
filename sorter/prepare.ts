@@ -9,6 +9,10 @@ const val = load('examples/validation.jsonl').map((x) => row(x));
 const held = maker('held');
 const extra = Array.from({ length: 800 }, (_, i) => { const x = held(`v${i}`); return row(i % 2 ? { ...x, lines: noisy(x.lines, x.id) } : x); });
 writeFileSync(data('gen/val.jsonl'), [...val, ...extra].join('\n') + '\n');
+/* pictures.jsonl was read before pictures.ts stopped labelling small-capital headings junk. */
+const HEADING = /^\W*(?:(?:bonus|legendary|lair) )?(?:actions?|reactions?|traits?)\W*$/i;
+const headed = (x: any) => ({ ...x, lines: x.lines.map((l: any) => (l.label === 'J' && HEADING.test(l.t) ? { ...l, label: 'H' } : l)) });
 const named = (x: any) => row(x, x.truth.map((t: any) => t.name));
-writeFileSync(data('gen/valpics.jsonl'), load('pictures.jsonl').filter((x) => x.split === 'validation').map(named).join('\n') + '\n');
-if (existsSync(data('pictures-train.jsonl'))) writeFileSync(data('gen/pics.jsonl'), load('pictures-train.jsonl').map(named).join('\n') + '\n');
+writeFileSync(data('gen/valpics.jsonl'), load('pictures.jsonl').filter((x) => x.split === 'validation').map(headed).map(named).join('\n') + '\n');
+const drawn = ['pictures-train.jsonl', 'pictures-train2.jsonl'].filter((f) => existsSync(data(f))).flatMap(load);
+if (drawn.length) writeFileSync(data('gen/pics.jsonl'), drawn.map(named).join('\n') + '\n');
