@@ -1,9 +1,9 @@
 // node --experimental-strip-types parity.ts : the TypeScript forward pass gives the same label and name end as PyTorch, line for line.
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { load, sort } from './net.ts';
+import { load, sort } from '../src/lib/sorter/net.ts';
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-const model = load(new Uint8Array(readFileSync(new URL('./model.bin', import.meta.url))).buffer);
+const model = load(new Uint8Array(readFileSync(new URL('../src/lib/sorter/model.bin', import.meta.url))).buffer);
 const py = new Map(read('./data/py-preds.jsonl').map((p) => [p.id, p]));
 let lines = 0, diff = 0, blocks = 0;
 const want = [...read('./data/gen/val.jsonl'), ...read('./data/gen/valpics.jsonl')];

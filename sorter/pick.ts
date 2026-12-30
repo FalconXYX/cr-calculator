@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { textOf } from './common.ts';
 import { items, glue, entriesOf, needsHelp } from './lib.ts';
 import { score, read } from './score.ts';
-import { load, sort } from './net.ts';
-import { useSorter } from './choice.ts';
-const model = load(new Uint8Array(readFileSync(new URL(process.argv[2] ?? './model.bin', import.meta.url))).buffer);
+import { load, sort } from '../src/lib/sorter/net.ts';
+import { sorterWins } from '../src/lib/sorter/choice.ts';
+const model = load(new Uint8Array(readFileSync(new URL(process.argv[2] ?? '../src/lib/sorter/model.bin', import.meta.url))).buffer);
 const L = (f: string) => readFileSync(new URL(`./data/${f}`, import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 const key = (e: { name: string }) => e.name.toLowerCase().replace(/[^a-z]/g, '');
 
@@ -20,7 +20,7 @@ type R = (typeof sets)[number]['list'][number];
 /* Right with today's rule (needsHelp) and wrong with this one. */
 const undone = (r: R, use: boolean) => (r.help ? r.sorter : r.rules).whole && !(use ? r.sorter : r.rules).whole;
 
-const CANDIDATES: Record<string, (r: R) => boolean> = { 'rules only': () => false, 'every block': () => true, 'needsHelp': (r) => r.help, 'choice.ts': (r) => useSorter(r.g, r.preds) };
+const CANDIDATES: Record<string, (r: R) => boolean> = { 'rules only': () => false, 'every block': () => true, 'needsHelp': (r) => r.help, 'choice.ts': (r) => sorterWins(r.g, r.preds) };
 for (const t of [0, 0.5, 0.8, 0.9, 0.95, 0.99, 0.999]) {
   CANDIDATES[`help, or keeps every rules name and adds one, conf>${t}`] = (r) => r.help || (r.extra > 0 && !r.missing && r.conf > t);
   CANDIDATES[`help, or adds a name and drops none, start conf>${t}`] = (r) => r.help || (r.extra > 0 && !r.missing && r.start > t);

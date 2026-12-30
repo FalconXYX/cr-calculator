@@ -64,11 +64,9 @@ import {
   looksLikeStatBlock,
   parseStatBlock,
 } from "../../lib/parseStatBlock.ts";
-import type { ParseReport } from "../../lib/parseStatBlock.ts";
+import type { ParseReport, ParseResult } from "../../lib/parseStatBlock.ts";
 import { imageFrom, readImage, warmUp } from "../../lib/ocr.ts";
-import { needsHelp, readerUrl, readWithAi, spentToday } from "../../lib/aiParse.ts";
-import type { Outcome } from "../../lib/aiParse.ts";
-import { AI_MAX_INPUT } from "../../lib/aiSchema.ts";
+import { readBlock, warmModel } from "../../lib/readBlock.ts";
 import {
   LIBRARY_KEY,
   forgetMonster,
@@ -262,8 +260,8 @@ export function MonsterMakerBody({
      only put into the editor once somebody has looked at what was read. */
   const [pasted, setPasted] = useState("");
   /* The last text that arrived in one piece (a paste, a drop, a picture's
-     words, the clipboard button) rather than a key at a time. Only that is
-     sent to the AI reader without being asked. */
+     words, the clipboard button) rather than a key at a time. Only that may
+     go all the way to the Worker. */
   const [whole, setWhole] = useState<string | null>(null);
   const arrive = useCallback((text: string) => {
     setWhole(text);
@@ -346,61 +344,55 @@ export function MonsterMakerBody({
     [pasted],
   );
 
-  /* The AI reader, for text that arrived whole. It is a request to a free
-     Worker whose daily allowance every visitor shares, so typed text is never
-     sent on its own: each pause in typing a goblin by hand would spend a read
-     on half a goblin. "Try the AI reader" sends it when somebody wants that.
-     An answer is kept for the exact text it was about, so going back to that
-     text costs nothing. Whatever it does not manage — no Worker, allowance
-     spent, too slow, a bad answer — leaves the built-in reader's result
-     standing, and that can be used at any time without waiting for it. */
-  const [ai, setAi] = useState<{ text: string; outcome: Outcome } | null>(null);
+  /* The readers after it (readBlock.ts), each showing its reading as it comes.
+     The one on screen can be used at any time without waiting for the next.
+     Hand-typed text waits for a pause, and is never sent to the Worker, whose
+     daily allowance every visitor shares: each pause in typing a goblin by
+     hand would spend a read on half a goblin. What the Worker answers is kept
+     for its exact text, so going back to that text costs nothing. */
+  const [better, setBetter] = useState<{ text: string; result: ParseResult } | null>(null);
   const [thinking, setThinking] = useState(false);
-  /* The text somebody asked the AI reader about by hand, overriding the
-     judgement that the built-in reading was good enough. A new object each
-     time, so that asking again about the same text sends it again. */
-  const [forced, setForced] = useState<{ text: string } | null>(null);
-  const answered = useRef(new Map<string, Outcome>());
-  /* Decided here as well as in readWithAi, so that a block that does not
-     need the AI never shows the bar at all. Worked out while rendering rather
-     than set from the effect below: a state update there on every keystroke
-     queues a render behind each key, and keys that arrive fast enough pile
-     those up until React stops them as an infinite loop. */
-  const isForced = forced?.text === pasted;
-  const skipped = !!raw && !!readerUrl() && !isForced &&
-    (whole !== pasted || needsHelp(raw) === null);
+  const answered = useRef(new Map<string, ParseResult>());
+  const reader = useRef<AbortController | null>(null);
+  /* Once a reading is used, a later one would change what was just looked at. */
+  const stopReading = () => {
+    reader.current?.abort();
+    setThinking(false);
+  };
   useEffect(() => {
-    const known = raw ? answered.current.get(pasted) : undefined;
-    if (known) setAi({ text: pasted, outcome: known });
-    if (!raw || !readerUrl() || known || skipped) {
-      /* Only when it is on: even an update to the same value queues a render.
-         Read from this render on purpose; as a dependency, the request
-         switching it on would cancel itself. */
-      if (thinking) setThinking(false);
+    if (open === "paste") warmModel();
+  }, [open]);
+  useEffect(() => {
+    /* Only when it is on: even an update to the same value queues a render,
+       and keys that arrive fast enough pile those up until React stops them
+       as an infinite loop. */
+    if (thinking) setThinking(false);
+    if (!raw) return;
+    const isWhole = whole === pasted;
+    const known = answered.current.get(pasted);
+    if (known) {
+      setBetter({ text: pasted, result: known });
       return;
     }
     const cancel = new AbortController();
+    reader.current = cancel;
     const settle = window.setTimeout(() => {
-      setThinking(true);
-      void readWithAi(pasted, raw, { signal: cancel.signal, force: isForced }).then((outcome) => {
-        if (cancel.signal.aborted) return;
-        if (outcome.via === "ai") answered.current.set(pasted, outcome);
-        setAi({ text: pasted, outcome });
-        setThinking(false);
+      void readBlock(pasted, raw, {
+        whole: isWhole,
+        signal: cancel.signal,
+        show: (result) => setBetter({ text: pasted, result }),
+        wait: setThinking,
+      }).then((answer) => {
+        if (answer) answered.current.set(pasted, answer);
       });
-    }, 600);
+    }, isWhole ? 0 : 600);
     return () => {
       window.clearTimeout(settle);
       cancel.abort();
     };
-  }, [pasted, raw, forced, whole]);
+  }, [pasted, raw, whole]);
 
-  /* A kept answer first, then the skip, then whatever the last request for
-     this text came back with. */
-  const outcome: Outcome | null =
-    ai?.text === pasted && (ai.outcome.via === "ai" || !skipped) ? ai.outcome
-      : skipped ? { via: "skipped" } : null;
-  const parsed = outcome?.via === "ai" ? outcome.result : raw;
+  const parsed = raw && better?.text === pasted ? better.result : raw;
 
   const [templates, isWaiting] = useTemplates(open === "template");
   const traits = useTraits(open === "traits");
@@ -783,21 +775,13 @@ export function MonsterMakerBody({
           {parsed && (
             <>
               <ParseSummary report={parsed.report} />
-              {outcome?.via === "failed" && (
-                <p className="mm-note" role="alert">
-                  Read by the built-in reader. The AI reader did not answer.
-                </p>
-              )}
-              {outcome?.via === "spent" && (
-                <p className="mm-note">
-                  Read by the built-in reader. Today&rsquo;s free AI reads are
-                  used up; they come back at midnight UTC.
-                </p>
-              )}
               <div className="mm-tools">
                 <Button
                   size="small" className="ui-btn" labelWrap
-                  onClick={() => onLoad(parsed.block, parsed.block.name || "Monster")}
+                  onClick={() => {
+                    stopReading();
+                    onLoad(parsed.block, parsed.block.name || "Monster");
+                  }}
                 >
                   Use {parsed.block.name || "it"}
                 </Button>
@@ -807,19 +791,6 @@ export function MonsterMakerBody({
                 >
                   Clear
                 </Button>
-                {(outcome?.via === "skipped" || outcome?.via === "failed") && !spentToday() &&
-                  pasted.length <= AI_MAX_INPUT && (
-                    <Button
-                      size="small" className="ui-btn"
-                      title="Typed text, and blocks the built-in reader is confident about, are not sent on their own. Send it if something above is wrong."
-                      onClick={() => {
-                        setAi(null);
-                        setForced({ text: pasted });
-                      }}
-                    >
-                      Try the AI reader
-                    </Button>
-                )}
               </div>
             </>
           )}

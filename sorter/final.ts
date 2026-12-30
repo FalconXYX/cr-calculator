@@ -1,4 +1,4 @@
-/* round-2.md's table, with the rule in choice.ts.
+/* round-2.md's table, with the rule in src/lib/sorter/choice.ts.
    node --experimental-strip-types final.ts practice : validation and round one's exams (writes data/practice.json)
    node --experimental-strip-types final.ts final    : round two's exams and the two unseen layouts, once, at the end (writes data/final.json) */
 import assert from 'node:assert';
@@ -6,18 +6,18 @@ import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { score, read, KINDS } from './score.ts';
 import { textOf } from './common.ts';
 import { items, glue, entriesOf, altered } from './lib.ts';
-import { load, sort } from './net.ts';
-import { useSorter } from './choice.ts';
+import { load, sort } from '../src/lib/sorter/net.ts';
+import { sorterWins } from '../src/lib/sorter/choice.ts';
 import { unseen, UNSEEN } from './unseen.ts';
 
 const data = (p: string) => new URL(`./data/${p}`, import.meta.url);
 const rows = (p: string) => readFileSync(data(p), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-const bin = new URL('./model.bin', import.meta.url);
+const bin = new URL('../src/lib/sorter/model.bin', import.meta.url);
 const model = load(new Uint8Array(readFileSync(bin)).buffer);
 
 function readBoth(x: any, noisy: boolean) {
   const text = textOf(x.lines), list = items(text), preds = sort(model, list), g = glue(text, list, preds);
-  const rules = read(text).entries, mine = entriesOf(g.result), use = useSorter(g, preds);
+  const rules = read(text).entries, mine = entriesOf(g.result), use = sorterWins(g, preds);
   return {
     use, back: g.altered.length > 0, changed: altered(list, use ? mine : rules).length > 0,
     rules: score(x.truth, rules, noisy, x.optional), sorter: score(x.truth, mine, noisy, x.optional),

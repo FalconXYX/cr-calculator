@@ -1,4 +1,4 @@
-"""python train.py <minutes> [device] [start weights] [peak rate] : trains on data/gen, keeps the best by validation, writes model.bin (8-bit) and data/py-preds.jsonl from it."""
+"""python train.py <minutes> [device] [start weights] [peak rate] : trains on data/gen, keeps the best by validation, writes src/lib/sorter/model.bin (8-bit) and data/py-preds.jsonl from it."""
 import json, random, sys, time, re, glob, math, struct
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 
@@ -176,7 +176,7 @@ if __name__ == '__main__':
             if a[2] + b_[2] > best: best = a[2] + b_[2]; torch.save(net.state_dict(), 'data/best.pt')
             if done >= 1: break
     net.load_state_dict(torch.load('data/best.pt'))
-    export(net, 'model.bin')
+    export(net, '../src/lib/sorter/model.bin')
     net.to('cpu')
     print('quantised val', evaluate(net, val, 'cpu'), 'pictures', evaluate(net, vp, 'cpu'))
     with open('data/py-preds.jsonl', 'w') as f:

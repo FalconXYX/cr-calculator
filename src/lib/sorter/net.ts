@@ -1,5 +1,5 @@
-/* The sorter's forward pass in plain TypeScript: model.bin in, a label and a name end for every line out. */
-import type { Item, Pred } from './lib.ts';
+/* Our own model's forward pass in plain TypeScript: model.bin in, a label and a name end for every line out. */
+import type { Item, Pred } from './glue.ts';
 
 interface T { d: Float32Array; shape: number[] }
 export type Model = Record<string, T>;

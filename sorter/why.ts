@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { score, read } from './score.ts';
 import { textOf } from './common.ts';
 import { items, glue, entriesOf } from './lib.ts';
-import { load, sort } from './net.ts';
-const model = load(new Uint8Array(readFileSync(new URL('./model.bin', import.meta.url))).buffer);
+import { load, sort } from '../src/lib/sorter/net.ts';
+const model = load(new Uint8Array(readFileSync(new URL('../src/lib/sorter/model.bin', import.meta.url))).buffer);
 for (const x of readFileSync(new URL('./data/exam-real.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l))) {
   const text = textOf(x.lines), list = items(text);
   const s = score(x.truth, entriesOf(glue(text, list, sort(model, list)).result), false, x.optional);

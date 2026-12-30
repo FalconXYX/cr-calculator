@@ -172,7 +172,7 @@ console.log('\n--- filling the model’s gaps from the built-in reader ---');
   const lay = layOut(gappy, OCR);
   const both = combine(parseStatBlock(lay.text), raw, lay);
   is('armour class the model skipped comes from the rules', both.block.acValue, 18);
-  is('- and the report says where it came from', both.report.took.some((l) => /Armor Class, by the built-in/.test(l)), true);
+  is('- and the report says it was read', both.report.took.includes('Armor Class'), true);
   is('- and does not still call it missing', both.report.missing.includes('Armor Class'), false);
   is('scores the model half-read are not used, and the rules’ are', both.block.abilities.str, 22);
   is('a list the model skipped is filled', both.block.vulnerabilities.join(','), 'Fire,Radiant');
@@ -238,6 +238,9 @@ console.log('\n--- only asking when the built-in reader is struggling ---');
   shorthand.report.unsure = [];
   shorthand.block.entries.action[0]!.text += ' Hand Crossbow (Human Form Only). rw +4 to hit, range 30/120 ft.';
   is('- including where the swallowed one opens with an attack shorthand', needsHelp(shorthand), 'two entries run together');
+  const twoAttacks = structuredClone(raw);
+  twoAttacks.block.entries.action[0]!.text = 'Melee Weapon Attack: +5 to hit. Hit: 6 piercing damage. [Spit] Ranged Weapon Attack: +5 to hit. Hit: 7 fire damage.';
+  is('- and one entry holding two attacks', needsHelp(twoAttacks), 'two entries run together');
 
   const phantom = structuredClone(sound);
   phantom.block.entries.action.push({ id: 'x', name: 'DC 12', text: 'Constitution saving throw.', kind: 'action' });
@@ -262,51 +265,43 @@ const answering = (status: number, body: unknown): typeof fetch => (async (url: 
 
 const DAY = Date.UTC(2026, 9, 11, 12);
 store.clear();
-is('text the Worker would refuse is not sent', (await readWithAi('x'.repeat(AI_MAX_INPUT + 1), raw, { force: true, url: 'https://reader.test', fetch: answering(200, {}) })).via, 'off');
-is('no Worker means no request', (await readWithAi(OCR, raw, { url: '', fetch: answering(200, {}) })).via, 'off');
+is('text the Worker would refuse is not sent', await readWithAi('x'.repeat(AI_MAX_INPUT + 1), raw, { url: 'https://reader.test', fetch: answering(200, {}) }), null);
+is('no Worker means no request', await readWithAi(OCR, raw, { url: '', fetch: answering(200, {}) }), null);
 is('- and nothing was sent', calls.length, 0);
 
-const ok = await readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: answering(200, { extraction: ANSWER }), now: DAY });
-is('an answer is read', ok.via, 'ai');
-is('- into the same block the layout gave', ok.via === 'ai' ? ok.result.block.entries.action.length : 0, 5);
+const ok = await readWithAi(OCR, raw, { url: 'https://reader.test', fetch: answering(200, { extraction: ANSWER }), now: DAY });
+is('an answer is read into the same block the layout gave', ok?.block.entries.action.length, 5);
 is('the text is sent tidied', calls.at(-1)?.body.text.includes('|'), false);
 
 store.clear();
 calls.length = 0;
-is('a spent allowance falls back', (await readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: answering(429, { error: 'quota' }), now: DAY })).via, 'spent');
+is('a spent allowance falls back', await readWithAi(OCR, raw, { url: 'https://reader.test', fetch: answering(429, { error: 'quota' }), now: DAY }), null);
 is('- and is remembered for the rest of the day', spentToday(DAY + 60_000), true);
-is('- so the next block does not ask', (await readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: answering(200, { extraction: ANSWER }), now: DAY + 60_000 })).via, 'spent');
+is('- so the next block does not ask', await readWithAi(OCR, raw, { url: 'https://reader.test', fetch: answering(200, { extraction: ANSWER }), now: DAY + 60_000 }), null);
 is('- and nothing more was sent', calls.length, 1);
 is('the next UTC day it asks again', spentToday(DAY + 24 * 3_600_000), false);
 
 store.clear();
-is('a busy service falls back', (await readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: answering(503, { error: 'busy' }), now: DAY })).via, 'failed');
+is('a busy service falls back', await readWithAi(OCR, raw, { url: 'https://reader.test', fetch: answering(503, { error: 'busy' }), now: DAY }), null);
 is('- and is not remembered: the next block tries again', spentToday(DAY), false);
 is('an answer that is not a stat block falls back',
-  (await readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: answering(200, { extraction: 'hello' }) })).via, 'failed');
+  await readWithAi(OCR, raw, { url: 'https://reader.test', fetch: answering(200, { extraction: 'hello' }) }), null);
 is('a network failure falls back',
-  (await readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: (async () => { throw new TypeError('offline'); }) as typeof fetch })).via, 'failed');
+  await readWithAi(OCR, raw, { url: 'https://reader.test', fetch: (async () => { throw new TypeError('offline'); }) as typeof fetch }), null);
 
 const hanging = ((_: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
   init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
 })) as typeof fetch;
 const began = Date.now();
-is('a model that never answers is given up on', (await readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: hanging, timeoutMs: 50 })).via, 'failed');
+is('a model that never answers is given up on', await readWithAi(OCR, raw, { url: 'https://reader.test', fetch: hanging, timeoutMs: 50 }), null);
 is('- promptly', Date.now() - began < 1_000, true);
 const cancel = new AbortController();
-const pending = readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: hanging, signal: cancel.signal, timeoutMs: 60_000 });
+const pending = readWithAi(OCR, raw, { url: 'https://reader.test', fetch: hanging, signal: cancel.signal, timeoutMs: 60_000 });
 cancel.abort();
-is('a request the page no longer wants is dropped', (await pending).via, 'failed');
+is('a request the page no longer wants is dropped', await pending, null);
 
-console.log('\n--- the gate, on the way to the network ---');
-{
-  calls.length = 0;
-  is('a sound reading is not sent', (await readWithAi(OCR, raw, { url: 'https://reader.test', fetch: answering(200, { extraction: ANSWER }) })).via, 'skipped');
-  is('- and nothing went over the wire', calls.length, 0);
-  is('asked for by hand, it is', (await readWithAi(OCR, raw, { force: true, url: 'https://reader.test', fetch: answering(200, { extraction: ANSWER }) })).via, 'ai');
-  is('- once', calls.length, 1);
-  is('a struggling reading is sent without being asked', (await readWithAi(OCR, parseStatBlock('Frostfallen\nAC 18\nSTR 22'), { url: 'https://reader.test', fetch: answering(200, { extraction: ANSWER }) })).via, 'ai');
-}
+is('an answer that does not look sound either is not used',
+  await readWithAi('Frostfallen\nSTR 22', parseStatBlock('Frostfallen\nSTR 22'), { url: 'https://reader.test', fetch: answering(200, { extraction: { name: 'Frostfallen', entries: [] } }) }), null);
 
 console.log('\n--- the Worker ---');
 const SITE = 'https://parthjain.ca';
