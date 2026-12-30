@@ -23,9 +23,10 @@ export interface Work {
 
 /**
  * What was pressed, which is what the way back is offered beside. A section
- * stands for × or a preset in its list of entries.
+ * stands for × or a preset in its list of entries, and `check` for the Vibe
+ * Check CR in the Monster Maker, which changes the calculator above it.
  */
-export type Press = 'calculator' | 'load' | 'clear' | EntrySection;
+export type Press = 'calculator' | 'check' | 'load' | 'clear' | EntrySection;
 
 export interface Undo {
   /** What comes back. */

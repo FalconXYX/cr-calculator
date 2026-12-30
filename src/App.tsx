@@ -347,6 +347,7 @@ export default function App() {
                the last monster's rating. */
             onLoad={(sb, name) => replace({ sb, ...scored(sb) }, 'load', `Loaded ${name}.`)}
             onReplace={(sb, press, said) => replace({ sb }, press, said)}
+            onVibeCheck={() => replace(scored(statblock), 'check', 'Calculator filled in.')}
             undo={standing}
             onPutBack={putBack}
             row={result.final.row}

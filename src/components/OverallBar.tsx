@@ -20,7 +20,7 @@ export function OverallBar({ result, undo, onPutBack }: Props) {
       {/* Here even when it is empty: a screen reader only speaks what changes
           in a status it already knows. */}
       <span className="overall-undo" role="status">
-        {undo?.press === 'calculator' && <PutBack undo={undo} onPutBack={onPutBack} />}
+        {(undo?.press === 'calculator' || undo?.press === 'check') && <PutBack undo={undo} onPutBack={onPutBack} />}
       </span>
       {!final.inTarget && <span className="flag">Outside {tier.label}</span>}
     </div>

@@ -497,7 +497,7 @@ button.colhead {
   cursor: pointer;
 }
 button.colhead:hover { background: var(--head-hover); }
-button.colhead::after { content: "▸"; font-size: 11px; opacity: .8; }
+button.colhead::after { content: "▸"; font-size: 17px; line-height: 1; opacity: .9; }
 button.colhead[aria-expanded="true"]::after { content: "▾"; }
 
 @media (min-width: 1081px) {
@@ -782,7 +782,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 .mm-num { flex: none; width: 68px; }
 .monster input[type="number"], .monster select {
   padding: 5px 8px;
-  border-radius: 5px;
+  border-radius: 2px;
   font-size: 14px;
 }
 
@@ -790,7 +790,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   flex: 1; min-width: 0;
   padding: 6px 9px;
   border: 1px solid var(--field-edge);
-  border-radius: 5px;
+  border-radius: 2px;
   background: var(--field);
   color: var(--text);
   font-family: var(--serif);
@@ -802,7 +802,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   width: 100%;
   padding: 8px 9px;
   border: 1px solid var(--field-edge);
-  border-radius: 5px;
+  border-radius: 2px;
   background: var(--field);
   color: var(--text);
   font-family: var(--serif);
@@ -915,7 +915,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 .mm-warn {
   padding: 10px 13px;
   border-left: 3px solid var(--highlight);
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 3px 3px 0;
   background: var(--panel);
   font-size: 12.5px;
   line-height: 1.45;
@@ -929,7 +929,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 .mm-entries { display: flex; flex-direction: column; gap: 10px; }
 /* The way back from × or a preset, in sight however far down the list it was. */
 .mm-entries > [role="status"] { position: sticky; top: 0; z-index: 1; margin: 0; padding: 5px 0; background: var(--alt); }
-.mm-entry { padding: 10px 11px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--panel); }
+.mm-entry { padding: 10px 11px; border: 1px solid var(--line-soft); border-radius: 3px; background: var(--panel); }
 .mm-entry-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 /* The calculator fits a hundred controls on one screen, so its buttons are
    cut down to make room. This tool has one job and a whole page to do it in,
@@ -937,7 +937,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
    stays quiet until the pointer is on it. */
 .monster .mini {
   padding: 5px 12px;
-  border-radius: 6px;
+  border-radius: 2px;
   font-size: 13px;
   line-height: 1.4;
   transition: background .12s ease, border-color .12s ease, color .12s ease;
@@ -959,7 +959,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   gap: 8px;
   padding: 7px 10px;
   border: 1px solid var(--line-soft);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--panel);
 }
 .mm-saved-name {
@@ -994,7 +994,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   margin: 2px 0;
   padding: 11px 13px;
   border: 1px solid var(--line-soft);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--alt);
 }
 .mm-parse-col h4 {
@@ -1022,7 +1022,7 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   margin: 2px 0;
   padding: 10px;
   border: 1px solid var(--line-soft);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--alt);
 }
 .mm-catalog-top { display: flex; align-items: center; gap: 6px; }
@@ -1178,10 +1178,19 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   flex: none;
   margin-right: 0;
   padding: 7px 14px;
-  border-radius: 7px;
+  border-radius: 2px;
   font-size: 13px;
   white-space: nowrap;
 }
+/* The title bar's button, on this pane's paper. */
+.mm-tools .mini.vibe, .mm-tools .mini.vibe:hover {
+  border-color: var(--accent-solid);
+  background: var(--accent-solid);
+  color: #fff;
+  font-family: var(--serif);
+  font-weight: 700;
+}
+.mm-tools .mini.vibe:hover { filter: brightness(1.12); }
 /* The column choice is a view, not an export. Holding it at the far end keeps
    that difference visible without a rule or a label. */
 .mm-tools .mm-cols { margin-left: auto; }
@@ -1198,14 +1207,14 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
   min-width: 100%;
   padding: 4px;
   border: 1px solid var(--field-edge);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--field);
   box-shadow: var(--shadow);
 }
 .mm-menu-item {
   padding: 7px 14px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 2px;
   background: none;
   color: var(--text);
   font-family: var(--sans);
@@ -1226,8 +1235,8 @@ button.colhead[aria-expanded="true"]::after { content: "▾"; }
 /* One control, two states, so they read as a pair rather than two buttons. */
 .mm-cols { display: inline-flex; }
 .mm-cols .mini { margin-right: 0; border-radius: 0; }
-.mm-cols .mini:first-child { border-radius: 7px 0 0 7px; }
-.mm-cols .mini:last-child { border-radius: 0 7px 7px 0; margin-left: -1px; }
+.mm-cols .mini:first-child { border-radius: 2px 0 0 2px; }
+.mm-cols .mini:last-child { border-radius: 0 2px 2px 0; margin-left: -1px; }
 .mini.on,
 .mini.on:hover:not(:disabled) {
   background: var(--accent-solid);

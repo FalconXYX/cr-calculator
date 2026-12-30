@@ -6,6 +6,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
+import type { MouseEvent } from "react";
 import {
   ABILITIES,
   ABILITY_LABEL,
@@ -222,6 +224,8 @@ interface Props {
   onLoad: (block: StatBlock, name: string) => void;
   /** A change that throws work away, what was pressed for it, and what to say about it. */
   onReplace: (next: StatBlock, press: Press, said: string) => void;
+  /** Fills the calculator in from the monster, as the title bar's button does. */
+  onVibeCheck: () => void;
   /** The way back from the last press that threw work away, while it stands. */
   undo: Undo | null;
   onPutBack: () => void;
@@ -241,6 +245,7 @@ export function MonsterMakerBody({
   onChange,
   onLoad,
   onReplace,
+  onVibeCheck,
   undo,
   onPutBack,
   row,
@@ -479,7 +484,7 @@ export function MonsterMakerBody({
 
   /* "Copied" is a transient label on the button that pressed it. The timer is
      held in a ref so a second press restarts it instead of stacking. */
-  const [copied, setCopied] = useState<"md" | "txt" | "png" | "fail" | null>(null);
+  const [copied, setCopied] = useState<"md" | "txt" | "png" | "cr" | "fail" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -500,6 +505,20 @@ export function MonsterMakerBody({
     },
     [sb, d, clearLater],
   );
+
+  /* The report opens above this pane and pushes it down, so the page is
+     scrolled by as much and the button stays under the pointer. */
+  const vibeCheck = (e: MouseEvent<HTMLButtonElement>) => {
+    const button = e.currentTarget;
+    const { top } = button.getBoundingClientRect();
+    clearTimeout(timer.current);
+    flushSync(() => {
+      onVibeCheck();
+      setCopied("cr");
+    });
+    window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: "instant" });
+    clearLater();
+  };
 
   /** Hand the browser a file. Roll20 imports one, and so does a picture. */
   const download = useCallback((blob: Blob, filename: string) => {
@@ -1307,11 +1326,14 @@ export function MonsterMakerBody({
 
       <div className="mm-preview">
         <div className="mm-tools">
+          <button type="button" className="mini vibe" onClick={vibeCheck}>
+            {copied === "cr" ? `CR ${row.cr}` : "Vibe Check CR"}
+          </button>
           <button type="button" className="mini" onClick={() => copy("md")}>
             {copied === "md" ? "Copied" : "Copy Markdown"}
           </button>
           <button type="button" className="mini" onClick={() => copy("txt")}>
-            {copied === "txt" ? "Copied" : "Copy text"}
+            {copied === "txt" ? "Copied" : "Copy Text"}
           </button>
           <button type="button" className="mini" onClick={copyImage}>
             {copied === "png" ? "Copied" : "Copy PNG"}
@@ -1350,7 +1372,7 @@ export function MonsterMakerBody({
           {/* Here even when it is empty: a screen reader only speaks what
               changes in a status it already knows. */}
           <span className="mm-note" role="status">
-            {(undo?.press === "load" || undo?.press === "clear") && (
+            {(undo?.press === "load" || undo?.press === "clear" || undo?.press === "check") && (
               <span>
                 {undo.said} <PutBack undo={undo} onPutBack={onPutBack} />
               </span>
