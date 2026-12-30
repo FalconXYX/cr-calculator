@@ -44,6 +44,7 @@ Every push to `main` runs the tests and publishes the site to GitHub Pages (`.gi
 
 - **Calculation engine** (`src/lib/engine.ts`): pure functions with no React or DOM. Effective AC, HP, attack bonus and damage come from the stats plus every selected trait, with resistance multipliers scaled to the target CR range. Defensive and offensive CR each move by 1 for every 2 points of AC, attack bonus or DC away from the expected value, then are averaged and rounded to a real CR.
 - **Stat block reader** (`src/lib/parseStatBlock.ts`, `src/lib/topLines.ts`): strips the formatting from any source and reads the top lines, from the name to the challenge rating, in any layout. Those lines are checked against each other: a score with its modifier and save, HP with its hit dice. Fields it can't find are reported missing, and numbers that don't add up are flagged.
+- **Stat block model** (`src/lib/sorter/`): a small neural network that runs in the browser and labels each line of a stat block as a trait, an action, a heading and so on. It checks every reading and takes over when the rules get a layout wrong. It only marks where entries start and end, so the text stays as printed. The scripts that train and score it are in `sorter/`.
 - **Screenshot reading** (`src/lib/ocr.ts`): Tesseract.js runs in the browser and is downloaded the first time it's used. Two-column stat blocks are split and read one column at a time.
 - **Stat block to calculator** (`src/lib/vibeCheck.ts`, `src/lib/damageText.ts`): works out attack bonus, save DC and damage per round from the action text, following Multiattack routines and putting recharge abilities in the first round.
 - **VTT exports** (`src/lib/foundry.ts`, `src/lib/roll20.ts`, `src/lib/fivetools.ts`): each writes the target's own import format. Foundry gets a D&D 5e system actor whose attacks and saves roll at the printed bonus, DC and damage, with recharges, daily uses and legendary actions tracked on the sheet.
@@ -68,7 +69,7 @@ Optional. Saved calculations and monsters sync to a hidden app folder (`appDataF
 
 ## AI Reader
 
-Optional. Homebrew stat blocks come in every layout, so when the built-in reader struggles with one (missing fields, entries run together) it is also sent to Llama 3.3 70B on Cloudflare Workers AI through the Worker in `worker/`. The model copies out the header values and the first words of each entry, and each entry's text is cut from the original up to the next entry or heading, so dice and numbers stay exactly as printed. It runs on Cloudflare's free plan, and the built-in reader takes over when the day's allowance runs out or the Worker is down.
+Optional. When a pasted stat block still looks wrong after the rules and the in-browser model (missing fields, entries run together), it is sent to Llama 3.3 70B on Cloudflare Workers AI through the Worker in `worker/` (`src/lib/readBlock.ts`). The best reading so far is ready to use while it waits, and stays if there is no sound answer within 10 seconds. The model only copies out header values and the first words of each entry, so every entry's text is cut from the original.
 
 **Setup:** `cd worker && npx wrangler deploy`, then set the URL it prints as `VITE_READER_URL`.
 
@@ -79,6 +80,7 @@ Optional. Homebrew stat blocks come in every layout, so when the built-in reader
 - **Frontend:** React 19, TypeScript, Vite
 - **Stat block images:** HTML5 Canvas
 - **OCR:** Tesseract.js
+- **Stat block model:** trained in PyTorch, run in plain TypeScript in a Web Worker
 - **AI reader:** Cloudflare Workers AI (Llama 3.3 70B)
 - **Sync:** Google Drive API
 - **Data:** 5etools bestiary, SRD 5.2

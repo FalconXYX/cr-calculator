@@ -1,10 +1,11 @@
-/* The AI reader, the page's half.
+/* The AI reader, the page's half: the last of the three readers (readBlock.ts).
 
    The built-in reader is a set of rules about how stat blocks are laid out,
    and every homebrew template breaks a different one. This asks a model
-   instead — through a free Cloudflare Worker — and falls back to the rules
-   whenever the model is unavailable: not configured, out of today's free
-   allowance, slow, down, or answering in a shape that does not hold up.
+   instead — through a free Cloudflare Worker — and leaves the reading it was
+   given standing whenever the model is unavailable: not configured, out of
+   today's free allowance, slow, down, or answering in a shape that does not
+   hold up.
 
    The model does not write the stat block. It annotates the text (see
    aiSchema.ts): header values copied out, and each entry's name with the
@@ -56,7 +57,7 @@ const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10)
  * Whether this browser has already been told the allowance is gone today.
  *
  * Remembered so that every block after the first refusal skips straight to
- * the built-in reader instead of waiting on a request that will fail.
+ * the reading it has instead of waiting on a request that will fail.
  */
 export const spentToday = (now: number = Date.now()): boolean =>
   readStored<string>(SPENT_KEY, '') === utcDay(now);
@@ -424,7 +425,7 @@ export function combine(ai: ParseResult, raw: ParseResult, layout: Layout): Pars
     const copy = FILL[gap];
     if (copy && !raw.report.missing.includes(gap)) {
       copy(block, raw.block);
-      report.took.push(`${gap}, by the built-in reader`);
+      report.took.push(gap);
     } else if (gap !== 'Traits and actions') {
       report.missing.push(gap);
     }
@@ -438,7 +439,7 @@ export function combine(ai: ParseResult, raw: ParseResult, layout: Layout): Pars
   for (const [field, key] of [['Armor Class', 'acValue'], ['Hit Points', 'hpValue']] as const) {
     if (raw.report.missing.includes(field) || block[key] === raw.block[key] || printed(block[key])) continue;
     report.took = report.took.filter((line) => !line.startsWith(`${field} `));
-    report.unsure.push(`${field} ${block[key]} from the AI reader is not in the text; kept ${raw.block[key]} from the built-in reader`);
+    report.unsure.push(`${field} could also be read as ${block[key]}, which is not in the text; kept ${raw.block[key]}`);
     FILL[field]!(block, raw.block);
   }
 
@@ -486,18 +487,20 @@ const NAME_RUN = "[A-Z][A-Za-z'’-]*(?:\\s+(?:[A-Z][A-Za-z'’-]*|of|the|and|or
  */
 const MERGED = new RegExp(`[.!?)]\\s+${NAME_RUN}(?:\\s*\\([^)]{1,90}\\))?\\.\\s+(?:[A-Z]|(?:mw|rw|ms|rs)\\b)`);
 
+/** Where an attack begins. One entry makes one, so a second belongs to an entry that was swallowed. */
+const ATTACK = /(?:Weapon|Spell) Attack:|Attack Roll:/gi;
+
 /** A name no entry has ever had: a piece of a sentence split off as one. */
 const NOT_A_NAME = /^(?:DC\s*\d+|Half damage|Success|Failure|Hit|Miss|First|Second|Third|Fourth)\b/i;
 
 /**
- * Why the built-in reading needs the AI's help, or null if it looks sound.
+ * Why a reading needs another reader's help, or null if it looks sound.
  *
- * The allowance is fifty-odd blocks a day, so a block the rules have already
- * read properly should not spend one. These signals are measured against the
- * whole catalogue laid out the way a screenshot gives it back: together they
- * send under one block in thirteen, and catch two in three of the readings
- * the rules got wrong. Most of the rest are silent — a reading that looks
- * whole and is not — which is what the "Try the AI reader" button is for.
+ * This is what sends a block on to the next reader. Measured against the whole
+ * catalogue laid out the way a screenshot gives it back, these signals stop
+ * under one block in thirteen, and catch two in three of the readings the
+ * rules got wrong. Most of the rest are silent — a reading that looks whole
+ * and is not — which our own model looks for (sorter/choice.ts).
  */
 export function needsHelp(raw: ParseResult): string | null {
   const { block, report } = raw;
@@ -506,23 +509,11 @@ export function needsHelp(raw: ParseResult): string | null {
   if (!block.entries.action.length) return 'no actions';
   const all = [...block.entries.trait, ...block.entries.action, ...block.entries.legendary, ...block.entries.lair];
   if (all.some((e) => NOT_A_NAME.test(e.name.trim()))) return 'an entry that is not one';
-  if (all.some((e) => MERGED.test(e.text))) return 'two entries run together';
+  if (all.some((e) => MERGED.test(e.text) || (e.text.match(ATTACK)?.length ?? 0) > 1)) return 'two entries run together';
   return null;
 }
 
 /* ---------------- Asking ---------------- */
-
-export type Outcome =
-  /** The AI reader's result, combined with the built-in one. */
-  | { via: 'ai'; result: ParseResult }
-  /** The built-in reading looked sound, so the allowance was not spent on it. */
-  | { via: 'skipped' }
-  /** Today's free allowance is used up; the built-in reader stands. */
-  | { via: 'spent' }
-  /** No Worker configured. */
-  | { via: 'off' }
-  /** Anything else — the built-in reader stands, and the next block tries again. */
-  | { via: 'failed' };
 
 export interface AskOptions {
   url?: string;
@@ -531,29 +522,25 @@ export interface AskOptions {
   now?: number;
   /** How long to wait before giving up on the model. */
   timeoutMs?: number;
-  /** Ask even though the built-in reading looks sound. */
-  force?: boolean;
 }
 
 /**
  * Read a pasted block with the AI reader.
  *
- * `raw` is the built-in reader's result for the same text, which the caller
- * already has: it is what any gap is filled from, and what stands whenever
- * this returns anything but `ai`. Never throws.
+ * `best` is the reading so far, which any gap is filled from. Null, for any
+ * reason at all, means it stands: no Worker, the allowance spent, no answer in
+ * time, or an answer that does not look sound either. Never throws.
  */
-export async function readWithAi(text: string, raw: ParseResult, options: AskOptions = {}): Promise<Outcome> {
+export async function readWithAi(text: string, best: ParseResult, options: AskOptions = {}): Promise<ParseResult | null> {
   const url = options.url ?? readerUrl();
   const sent = normalize(text);
-  if (!url || sent.length > AI_MAX_INPUT) return { via: 'off' };
-  if (!options.force && needsHelp(raw) === null) return { via: 'skipped' };
   const now = options.now ?? Date.now();
-  if (spentToday(now)) return { via: 'spent' };
+  if (!url || sent.length > AI_MAX_INPUT || spentToday(now)) return null;
 
   /* A deadline of our own, joined to the caller's. A model that has not
      answered by then is not going to be worth the wait. */
   const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(), options.timeoutMs ?? 40_000);
+  const timer = setTimeout(() => deadline.abort(), options.timeoutMs ?? 10_000);
   const stop = () => deadline.abort();
   options.signal?.addEventListener('abort', stop);
 
@@ -566,19 +553,19 @@ export async function readWithAi(text: string, raw: ParseResult, options: AskOpt
     });
     if (response.status === 429) {
       markSpent(now);
-      return { via: 'spent' };
+      return null;
     }
-    if (!response.ok) return { via: 'failed' };
+    if (!response.ok) return null;
 
     const body = (await response.json()) as { extraction?: unknown };
     const extraction = reviveExtraction(body.extraction);
-    if (!extraction) return { via: 'failed' };
+    if (!extraction) return null;
 
     const layout = layOut(extraction, text);
-    const ai = parseStatBlock(layout.text);
-    return { via: 'ai', result: combine(ai, raw, layout) };
+    const result = combine(parseStatBlock(layout.text), best, layout);
+    return needsHelp(result) === null ? result : null;
   } catch {
-    return { via: 'failed' };
+    return null;
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', stop);

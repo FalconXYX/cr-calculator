@@ -1,0 +1,7 @@
+data/
+.venv/
+.vite/
+__pycache__/
+node_modules/
+*.md
+*.log
