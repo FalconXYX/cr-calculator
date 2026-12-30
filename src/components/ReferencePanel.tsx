@@ -1,3 +1,4 @@
+import { ChevronDownIcon, ChevronRightIcon } from '@primer/octicons-react';
 import { CR_TABLE } from '../lib/crTable.ts';
 
 interface Props {
@@ -9,22 +10,19 @@ interface Props {
 /** Collapsed by default: it is a lookup, not something you read while working. */
 export function ReferencePanel({ open, onToggle, currentCr }: Props) {
   return (
-    <aside className="panel reference">
+    <aside className="card reference">
       <button
-        className="colhead ref-toggle"
+        className="ref-toggle"
         type="button"
         aria-expanded={open}
         aria-controls="refScroll"
         onClick={onToggle}
       >
-        <span>Standard CR Reference</span>
+        {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+        <span>Standard CR reference</span>
       </button>
       <div className="ref-scroll" id="refScroll" hidden={!open}>
         <table className="ref">
-          <colgroup>
-            <col className="c-cr" /><col className="c-xp" /><col className="c-pb" /><col className="c-ac" />
-            <col className="c-hp" /><col className="c-atk" /><col className="c-dmg" /><col className="c-dc" />
-          </colgroup>
           <thead>
             <tr>
               <th scope="col">CR</th><th scope="col">XP</th><th scope="col">PB</th>

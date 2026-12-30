@@ -9,7 +9,7 @@ export const HELP: Record<string, PopoverContent> = {
       "Overwrites what is currently in the calculator, then tells you what it took and what it could not work out.",
   },
   tier: {
-    title: "Target CR Range",
+    title: "Target CR range",
     desc: "The band you are aiming for. Several features are worth more against a low-level party than a high-level one, so this has to be set before the rest of the numbers mean anything.",
     effect:
       "Sets the HP multiplier for resistances and immunities, the value of Relentless and Undead Fortitude, and whether the flying and fear bonuses apply at all.",

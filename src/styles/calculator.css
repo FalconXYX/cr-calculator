@@ -1,0 +1,223 @@
+/* Stat rows, damage table, trait list and the Overall CR bar. */
+
+/* ── Stat rows ─────────────────────────────────────────────────────── */
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+.cell {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-4);
+  min-width: 0;
+  min-height: calc(var(--row-stat) - var(--borderWidth-thin));
+  padding: 0 var(--base-size-8);
+  line-height: var(--base-text-lineHeight-tight);
+}
+.cell + .cell { border-left: var(--borderWidth-thin) solid var(--borderColor-muted); }
+.cell.wide { grid-column: 1 / -1; }
+.cell.out { background: var(--bgColor-muted); }
+.cell label, .cell > span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  color: var(--fgColor-muted);
+}
+.app .cell .field { flex: none; width: 72px; text-align: right; }
+.cell.out b {
+  flex: none;
+  font-weight: var(--base-text-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cell.out b small {
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-normal);
+  color: var(--fgColor-muted);
+}
+.cell.result { background: var(--cr-bg); }
+.cell.result > span { font-weight: var(--base-text-weight-semibold); color: var(--cr); }
+.cell.result b { font-size: var(--text-title-size-medium); color: var(--cr); }
+/* The one of attack and save DC that is not counted. */
+.cell.muted-out { background: none; }
+.cell.muted-out > span, .cell.muted-out b { color: var(--fgColor-disabled); }
+.cell.muted-out b { font-weight: var(--base-text-weight-normal); }
+
+/* ── Damage table ──────────────────────────────────────────────────── */
+
+.dmg { width: 100%; table-layout: fixed; border-collapse: collapse; line-height: var(--base-text-lineHeight-tight); }
+.dmg th, .dmg td {
+  padding: 0 var(--base-size-8);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  text-align: right;
+}
+.dmg th {
+  height: 20px;
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
+  color: var(--fgColor-muted);
+}
+.dmg th:first-child, .dmg td:first-child { text-align: left; }
+.dmg th:first-child { width: 56px; }
+/* Ends the primary column at the middle, under the stat fields. */
+.dmg th:nth-child(2) { width: calc(50% - 56px); }
+.dmg th:last-child { width: 80px; }
+.dmg tbody td { height: 28px; font-variant-numeric: tabular-nums; }
+.dmg tbody td:first-child { color: var(--fgColor-muted); }
+.app .dmg .field { display: block; width: 100%; max-width: 92px; margin-left: auto; text-align: right; }
+.dmg .by-round { font-weight: var(--base-text-weight-semibold); font-variant-numeric: tabular-nums; }
+.dmg tfoot td { height: var(--row-stat); background: var(--bgColor-muted); }
+.dmg td.dmg-actions { text-align: left; }
+.dmg-actions > div { display: flex; flex-wrap: wrap; gap: var(--base-size-4); }
+.dmg-actions [data-component="Button"] { height: var(--row-field); }
+.dmg-avg-lbl { font-size: var(--text-body-size-small); color: var(--fgColor-muted); }
+/* The info button never takes a line by itself. */
+.dmg-avg-lbl > span { white-space: nowrap; }
+.dmg-avg-lbl .info-btn { vertical-align: middle; }
+
+/* ── Traits ────────────────────────────────────────────────────────── */
+
+.traits [data-component="CounterLabel"].on {
+  background: var(--bgColor-accent-emphasis);
+  color: var(--fgColor-onEmphasis);
+}
+.pane-head [data-component="CounterLabel"] { margin-right: auto; }
+
+.searchbar {
+  padding: var(--base-size-4) var(--base-size-8);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+.app .searchbar input { width: 100%; border: 0; background: none; font-family: inherit; text-align: left; outline: none; }
+
+.tip {
+  padding: var(--base-size-4) var(--base-size-8);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  font-size: var(--text-body-size-small);
+  color: var(--fgColor-muted);
+}
+.tip .info-btn.static { width: 16px; height: 16px; }
+
+.trait-list .group-head { position: sticky; top: 0; z-index: 1; }
+.noeffect-group[hidden] { display: none; }
+
+.trait {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-4);
+  min-height: var(--row-trait);
+  padding: 0 var(--base-size-8);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  line-height: var(--base-text-lineHeight-tight);
+}
+.trait:hover { background: var(--bgColor-muted); }
+.trait-main {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--base-size-8);
+  min-width: 0;
+  cursor: pointer;
+}
+.trait-main input { flex: none; margin: 0; cursor: pointer; }
+.trait-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trait.checked .trait-name { font-weight: var(--base-text-weight-semibold); color: var(--fgColor-accent); }
+.trait.gated .trait-name { text-decoration: line-through; color: var(--fgColor-muted); }
+.app .trait .field {
+  flex: none;
+  width: 56px;
+  height: calc(var(--row-trait) - 2px);
+  text-align: right;
+}
+.trait.readonly .trait-name { color: var(--fgColor-muted); }
+.trait-waiting { display: flex; align-items: center; min-height: var(--row-trait); padding: 0 var(--base-size-8); }
+
+/* ── Overall CR bar ────────────────────────────────────────────────── */
+
+.overall {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-8);
+  min-height: var(--row-overall);
+  padding: var(--base-size-4) var(--base-size-8);
+  padding-bottom: max(var(--base-size-4), env(safe-area-inset-bottom, 0px));
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
+  background: var(--bgColor-muted);
+}
+.overall-lbl { font-weight: var(--base-text-weight-semibold); white-space: nowrap; }
+.overall-cr {
+  font-size: var(--text-title-size-large);
+  font-weight: var(--base-text-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--cr);
+}
+.overall-meta { flex: 1 0 auto; font-size: var(--text-body-size-small); color: var(--fgColor-muted); }
+/* A long name is cut short: a second line would come out of the panes above. */
+.overall-undo { min-width: 0; }
+.app .overall-undo button { max-width: 100%; }
+.overall-undo [data-component="buttonContent"], .overall-undo [data-component="text"] { min-width: 0; }
+.overall-undo [data-component="text"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flag {
+  padding: 0 var(--base-size-8);
+  border-radius: var(--borderRadius-small);
+  background: var(--data-2);
+  color: var(--data-on-yellow);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
+  white-space: nowrap;
+}
+
+/* ── Phones and touch ──────────────────────────────────────────────── */
+
+@media (max-width: 700px), (pointer: coarse) {
+  .calc { --row-stat: 32px; --row-trait: 32px; }
+  .overall { flex-wrap: wrap; }
+}
+
+/* A field scrolled into view for the keyboard stops above the Overall CR bar, which wraps to two lines. */
+@media (pointer: coarse) {
+  .calc input { scroll-margin-bottom: calc(2 * var(--row-overall)); }
+}
+
+@media (min-width: 461px) and (max-width: 860px) {
+  .dmg td.dmg-avg-lbl { padding: 0; white-space: nowrap; }
+  .app .cell #extraDamage { width: 56px; padding: 0 var(--base-size-4); }
+}
+
+@media (max-width: 460px) {
+  .cell { padding: 0 var(--base-size-4); }
+  .app .cell .field { width: 48px; padding: 0 var(--base-size-4); }
+  /* Under the figure, which leaves the label the width. */
+  .cell.out b small { display: block; }
+  .dmg th, .dmg td { padding: 0 var(--base-size-4); }
+  .dmg th:first-child { width: 48px; }
+  .dmg th:nth-child(2) { width: calc(50% - 48px); }
+  .dmg th:last-child { width: 72px; }
+  .overall-cr { font-size: var(--text-title-size-medium); }
+  .overall-meta { flex-basis: 100%; order: 5; }
+  /* Beside the line above, which would otherwise lie over it and take the taps. */
+  .overall-undo {
+    position: absolute;
+    right: var(--base-size-8);
+    bottom: max(var(--base-size-4), env(safe-area-inset-bottom, 0px));
+    z-index: 1;
+    max-width: 44%;
+  }
+}
+
+@media (max-width: 400px) {
+  .cell { gap: var(--base-size-2); }
+  .app .cell .info-btn { width: var(--base-size-16); }
+  .app .cell .field { width: 40px; padding: 0 var(--base-size-2); }
+  /* The two that reach four digits. */
+  .app .cell :is(#hp, #extraDamage) { width: 44px; padding: 0; }
+  .dmg-actions > div { flex-wrap: nowrap; }
+  .dmg-actions [data-component="Button"] { padding-inline: var(--base-size-4); gap: 0; white-space: nowrap; }
+}

@@ -1,0 +1,30 @@
+/* Every UI duration and motion distance, built on Primer's --motion-* tokens. */
+
+:root {
+  --ui-duration-press: var(--motion-duration-micro);
+  --ui-duration-hover: var(--motion-duration-micro);
+  --ui-press-scale: 0.97;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-duration-press: 0ms;
+    --ui-press-scale: 1;
+  }
+}
+
+/* ── Press-in, and Primer's button timing ──────────────────────────── */
+
+/* Primary, default and danger buttons only; invisible and link buttons keep Primer's hover alone. (0,2,1) beats
+   Primer's 80 ms transition at (0,1,0) and (0,2,0). */
+button:is([data-component="Button"], [data-component="IconButton"]):is([data-variant="primary"], [data-variant="default"], [data-variant="danger"]) {
+  transition-property: color, fill, background-color, border-color, transform;
+  transition-duration: var(--ui-duration-hover), var(--ui-duration-hover), var(--ui-duration-hover), var(--ui-duration-hover), var(--ui-duration-press);
+  transition-timing-function: var(--motion-easing-hover);
+}
+
+/* Primer's :active sets `transition: none`, so the pressed rule brings its own. */
+button:is([data-component="Button"], [data-component="IconButton"]):is([data-variant="primary"], [data-variant="default"], [data-variant="danger"]):active:not([data-loading="true"], [aria-disabled="true"], :disabled, [data-inactive="true"]) {
+  transform: scale(var(--ui-press-scale));
+  transition: transform var(--ui-duration-press) var(--motion-easing-hover);
+}

@@ -22,7 +22,7 @@
 import { BODY_TAIL, normalize, parseStatBlock } from './parseStatBlock.ts';
 import type { ParseResult } from './parseStatBlock.ts';
 import { withoutLabel } from './topLines.ts';
-import { AI_SECTIONS } from './aiSchema.ts';
+import { AI_MAX_INPUT, AI_SECTIONS } from './aiSchema.ts';
 import type { AiEntry, AiExtraction, AiSection } from './aiSchema.ts';
 import type { StatBlock } from './statblock.ts';
 import { readStored, writeStored } from '../hooks/usePersistentState.ts';
@@ -544,7 +544,8 @@ export interface AskOptions {
  */
 export async function readWithAi(text: string, raw: ParseResult, options: AskOptions = {}): Promise<Outcome> {
   const url = options.url ?? readerUrl();
-  if (!url) return { via: 'off' };
+  const sent = normalize(text);
+  if (!url || sent.length > AI_MAX_INPUT) return { via: 'off' };
   if (!options.force && needsHelp(raw) === null) return { via: 'skipped' };
   const now = options.now ?? Date.now();
   if (spentToday(now)) return { via: 'spent' };
@@ -560,7 +561,7 @@ export async function readWithAi(text: string, raw: ParseResult, options: AskOpt
     const response = await (options.fetch ?? fetch)(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: normalize(text) }),
+      body: JSON.stringify({ text: sent }),
       signal: deadline.signal,
     });
     if (response.status === 429) {

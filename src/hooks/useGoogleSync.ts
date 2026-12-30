@@ -15,7 +15,7 @@ import {
 } from '../lib/googleDrive.ts';
 import type { Account } from '../lib/googleDrive.ts';
 import {
-  land, LAST_KEY, lastRenamed, lastSync as storedLast, RENAMED_KEY, SENT_KEY, SYNCED_KEYS, unsent,
+  LAST_KEY, lastRenamed, lastSync as storedLast, RENAMED_KEY, SENT_KEY, SYNCED_KEYS, syncOnce, unsent,
 } from '../lib/sync.ts';
 import type { Renamed } from '../lib/sync.ts';
 import { readStored, watchStored, writeStored } from './usePersistentState.ts';
@@ -106,19 +106,11 @@ export function useGoogleSync(): GoogleSync {
     if (interactive) { writeStored(RENAMED_KEY, null); setRenamed([]); }
 
     try {
-      const uploaded = await exchange(interactive);
-      if (stale()) return;
-      landing.current = true;
-      try {
-        /* The remote holds what was uploaded. An edit kept from during the
-           upload is not on it yet, so it goes up in another exchange. */
-        if (land(uploaded)) again.current = true;
-      } finally {
-        landing.current = false;
-      }
-      const at = Date.now();
-      writeStored(LAST_KEY, at);
-      setLastSync(at);
+      const outcome = await syncOnce(() => exchange(interactive), stale, landing);
+      if (outcome === 'stale') return;
+      /* An edit kept from during the upload isn't on Drive yet, so it goes up in another. */
+      if (outcome === 'again') again.current = true;
+      setLastSync(storedLast());
       /* The window that renews access lists every account, not only the last one. */
       if (isRenewing) {
         const who = await whoAmI();
@@ -127,6 +119,8 @@ export function useGoogleSync(): GoogleSync {
       }
     } catch (caught) {
       if (stale()) return;
+      /* A try that failed doesn't hold back the next one, for when the connection returns. */
+      ranAt.current = 0;
       /* The token ran out partway through. Same as above: it waits for a click. */
       if (!(caught instanceof NeedsClick)) setError(reason(caught));
     } finally {

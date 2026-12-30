@@ -1,0 +1,77 @@
+/* The stat block is the user's document, not the site's chrome: the printed book's look, shared with the exported PNG. */
+
+.sb {
+  color: var(--sb-text);
+  padding: 16px 19px;
+  border: 1px solid var(--sb-edge);
+  border-radius: 3px;
+  background: var(--sb-paper);
+  font-family: var(--sb-serif);
+  font-size: 15px;
+  line-height: 1.45;
+  max-width: 720px;
+}
+.sb-name {
+  margin: 0;
+  font-family: inherit;
+  font-size: 28px;
+  font-variant-caps: small-caps;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--sb-red);
+}
+.sb-meta { margin: 2px 0 0; font-size: 13.5px; font-style: italic; }
+
+.sb-rule {
+  height: 3px;
+  margin: 8px 0;
+  background: linear-gradient(90deg, var(--sb-red) 0%, var(--sb-red) 55%, transparent 100%);
+}
+
+.sb-line { margin: 2px 0; }
+.sb-key { font-weight: 700; color: var(--sb-red); }
+.sb b { font-weight: 700; }
+
+.sb-abilities { width: 100%; border-collapse: collapse; text-align: center; }
+.sb-abilities th {
+  padding: 1px 2px;
+  font-family: var(--sb-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  color: var(--sb-red);
+}
+.sb-abilities td { padding: 1px 2px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+
+.sb-head {
+  margin: 14px 0 5px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--sb-red);
+  font-family: inherit;
+  font-size: 19px;
+  font-variant-caps: small-caps;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--sb-red);
+}
+.sb-entry { margin: 0 0 8px; }
+.sb-entry-name { font-style: italic; }
+.sb-para { display: block; margin-top: 5px; }
+
+/* Two columns, as the printed books do with a big monster. `columns: 2 320px` makes two a maximum: a narrow pane drops
+   back to one. */
+.sb.cols-2 {
+  max-width: 1040px;
+  columns: 2 320px;
+  column-gap: 30px;
+  column-rule: 1px solid var(--sb-divider);
+}
+/* The name, defences, ability scores and traits stay together; only what follows crosses to the second column. */
+.sb.cols-2 .sb-front { break-inside: avoid; }
+
+/* Nothing that reads as one thing is cut in two. */
+.sb.cols-2 .sb-line,
+.sb.cols-2 .sb-abilities,
+.sb.cols-2 .sb-rule { break-inside: avoid; }
+.sb.cols-2 .sb-name,
+.sb.cols-2 .sb-head { break-after: avoid; break-inside: avoid; }

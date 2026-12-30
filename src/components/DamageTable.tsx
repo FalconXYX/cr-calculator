@@ -1,3 +1,5 @@
+import { Button } from '@primer/react';
+import { DashIcon, PlusIcon } from '@primer/octicons-react';
 import { NumberField } from './Fields.tsx';
 import { InfoButton } from './Popover.tsx';
 import { HELP } from '../lib/help.ts';
@@ -25,7 +27,7 @@ export function DamageTable({
           <th scope="col">Round</th>
           <th scope="col">Primary</th>
           <th scope="col">Secondary</th>
-          <th scope="col">By Round</th>
+          <th scope="col">By round</th>
         </tr>
       </thead>
       <tbody>
@@ -34,6 +36,7 @@ export function DamageTable({
             <td>{i + 1}</td>
             <td>
               <NumberField
+                className="field"
                 value={primary[i] ?? 0}
                 min={0}
                 max={1000}
@@ -43,6 +46,7 @@ export function DamageTable({
             </td>
             <td>
               <NumberField
+                className="field"
                 value={secondary[i] ?? 0}
                 min={0}
                 max={1000}
@@ -57,18 +61,25 @@ export function DamageTable({
       <tfoot>
         <tr>
           <td colSpan={2} className="dmg-actions">
-            <button type="button" className="mini" onClick={onAddRound} disabled={roundCount >= 6}>
-              + round
-            </button>
-            <button type="button" className="mini" onClick={onRemoveRound} disabled={roundCount <= 1}>
-              − round
-            </button>
+            <div>
+              <Button size="small" className="ui-btn" leadingVisual={PlusIcon} aria-label="Add round"
+                onClick={onAddRound} disabled={roundCount >= 6}>
+                Round
+              </Button>
+              <Button size="small" className="ui-btn" leadingVisual={DashIcon} aria-label="Remove round"
+                onClick={onRemoveRound} disabled={roundCount <= 1}>
+                Round
+              </Button>
+            </div>
           </td>
           <td className="dmg-avg-lbl">
-            Average over {roundCount} round{roundCount === 1 ? '' : 's'}
-            <InfoButton content={HELP.damage!} label="How damage per round is averaged" />
+            Average over {roundCount}{' '}
+            <span>
+              round{roundCount === 1 ? '' : 's'}
+              <InfoButton content={HELP.damage!} label="How damage per round is averaged" />
+            </span>
           </td>
-          <td className="by-round strong">{average}</td>
+          <td className="by-round">{average}</td>
         </tr>
       </tfoot>
     </table>

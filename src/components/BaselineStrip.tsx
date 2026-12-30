@@ -13,11 +13,14 @@ export function BaselineStrip({ tier }: { tier: Tier }) {
 
   return (
     <div className="baseline">
-      {`Baseline for ${tier.label}  ·  AC ${span(first.ac, last.ac)}`}
-      {`  ·  HP ${first.hpMin}–${last.hpMax}`}
-      {`  ·  Attack ${span(first.atk, last.atk, '+')}`}
-      {`  ·  Damage ${first.dmgMin}–${last.dmgMax}`}
-      {`  ·  DC ${span(first.dc, last.dc)}`}
+      <ul className="meta-line">
+        <li>Baseline for {tier.label}</li>
+        <li>AC <b>{span(first.ac, last.ac)}</b></li>
+        <li>HP <b>{`${first.hpMin}–${last.hpMax}`}</b></li>
+        <li>Attack <b>{span(first.atk, last.atk, '+')}</b></li>
+        <li>Damage <b>{`${first.dmgMin}–${last.dmgMax}`}</b></li>
+        <li>DC <b>{span(first.dc, last.dc)}</b></li>
+      </ul>
     </div>
   );
 }
