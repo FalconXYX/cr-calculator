@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Button } from '@primer/react';
 import { sign } from '../lib/statblock.ts';
 import type { Undo } from '../lib/undo.ts';
 
@@ -98,6 +99,6 @@ export function OutCell({ label, value, adjust, wide, result, dimmed }: OutCellP
 /** Brings back the work that a press threw away. */
 export function PutBack({ undo, onPutBack }: { undo: Undo; onPutBack: () => void }) {
   return (
-    <button type="button" className="mini" onClick={onPutBack}>Put back {undo.what}</button>
+    <Button size="small" className="ui-btn-key" labelWrap onClick={onPutBack}>Put back {undo.what}</Button>
   );
 }

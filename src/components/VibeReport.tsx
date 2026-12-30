@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
+import { Button } from "@primer/react";
 import type { VibeReport } from "../lib/vibeCheck.ts";
 
 interface ColumnProps {
@@ -57,9 +58,7 @@ interface Props {
  * twice over. The calculator is pinned to exactly one screen, so anything put
  * inside it takes its height straight out of the trait list; and there is far
  * more to say now than would fit in a gap. Down here it can run as long as it
- * needs to, and it borrows the Monster Maker's roomier type rather than the
- * calculator's deliberate density — if the page is going to be scrolled to
- * reach this at all, it may as well be comfortable to read.
+ * needs to.
  */
 export function VibeReportPanel({ report, onDismiss }: Props) {
   const ref = useRef<HTMLElement>(null);
@@ -75,21 +74,19 @@ export function VibeReportPanel({ report, onDismiss }: Props) {
 
   return (
     <section
-      className="panel vibe"
+      className="card vibe"
       ref={ref}
       role="status"
       aria-label="Vibe check report"
     >
-      <div className="colhead vibe-head">
-        <span className="mm-title">
-          Vibe Check
-          <span className="vibe-sub">
-            what the calculator made of the block
-          </span>
+      <div className="pane-head vibe-head">
+        <span>
+          Vibe check{" "}
+          <span className="vibe-sub">What the calculator made of the block</span>
         </span>
-        <button type="button" className="mini" onClick={onDismiss}>
+        <Button size="small" variant="invisible" onClick={onDismiss}>
           Dismiss
-        </button>
+        </Button>
       </div>
       <div className="vibe-body">
         <Column

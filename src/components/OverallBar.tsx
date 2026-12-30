@@ -14,7 +14,7 @@ export function OverallBar({ result, undo, onPutBack }: Props) {
     <div className="overall">
       <span className="overall-lbl">Overall CR</span>
       <b className="overall-cr">{final.row.cr}</b>
-      <span className="overall-meta">
+      <span className="overall-meta tabular">
         {final.row.xpLabel} XP &nbsp;·&nbsp; Prof +{final.row.prof}
       </span>
       {/* Here even when it is empty: a screen reader only speaks what changes

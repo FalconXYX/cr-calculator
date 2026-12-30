@@ -279,6 +279,27 @@ export function land(uploaded: Snapshot): boolean {
   return digest(kept) !== digest(uploaded);
 }
 
+/**
+ * One exchange, and what it brings back laid over the shelves. Signing out
+ * meanwhile leaves everything as it is.
+ *
+ * `landing` is on while the shelves are written, so that isn't taken for an edit.
+ */
+export async function syncOnce(
+  swap: () => Promise<Snapshot>, stale: () => boolean, landing: { current: boolean },
+): Promise<'stale' | 'done' | 'again'> {
+  const uploaded = await swap();
+  if (stale()) return 'stale';
+  landing.current = true;
+  try {
+    const isKept = land(uploaded);
+    writeStored(LAST_KEY, Date.now());
+    return isKept ? 'again' : 'done';
+  } finally {
+    landing.current = false;
+  }
+}
+
 /* ---------------- Records from before there were ids ---------------- */
 
 /**

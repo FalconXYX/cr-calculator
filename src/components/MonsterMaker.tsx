@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ChevronRightIcon } from '@primer/octicons-react';
 
 interface Props {
   open: boolean;
@@ -17,13 +18,14 @@ export function MonsterMaker({ open, onToggle, children }: Props) {
   return (
     <section className={`panel monster${open ? ' open' : ''}`}>
       <button
-        className="colhead mm-toggle"
+        className="mm-toggle"
         type="button"
         aria-expanded={open}
         aria-controls="monsterBody"
         onClick={onToggle}
       >
-        <span className="mm-title">Monster Maker</span>
+        <ChevronRightIcon className="mm-chev" />
+        <span>Monster Maker</span>
       </button>
       <div className="mm-body" id="monsterBody" hidden={!open}>
         {children}

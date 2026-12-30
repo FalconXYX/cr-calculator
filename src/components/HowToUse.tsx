@@ -1,3 +1,5 @@
+import { Button } from '@primer/react';
+import { InfoIcon } from '@primer/octicons-react';
 import { useEffect, useRef } from 'react';
 
 /* The guide to using the calculator: opened from the button beside the title,
@@ -74,10 +76,10 @@ export function HowToUse({ open, onClose }: Props) {
       }}
     >
       <div className="guide-head">
-        <h2 id="guide-title">How to Use the CR Calculator</h2>
+        <h2 id="guide-title">How to use the CR Calculator</h2>
       </div>
       <div className="guide-body" ref={body} tabIndex={0}>
-        <p className="guide-lead">
+        <p>
           You are working out your monster&rsquo;s reasonable worst-case damage over three
           rounds, and how hard it is to bring down. Fill in its numbers, tick its traits,
           and the challenge rating shows at the bottom.
@@ -94,7 +96,7 @@ export function HowToUse({ open, onClose }: Props) {
           </li>
 
           <li>
-            <h3>Armor Class</h3>
+            <h3>Armor class</h3>
             <p>
               Enter the <b>Actual AC</b>: the AC it is likely to have across the three
               rounds, after any spell it would cast first, such as <i>Mage Armor</i>.
@@ -108,7 +110,7 @@ export function HowToUse({ open, onClose }: Props) {
           </li>
 
           <li>
-            <h3>Hit Points</h3>
+            <h3>Hit points</h3>
             <p>
               Enter the <b>Actual HP</b>. If the monster resists three or more damage
               types, tick <b>Damage Resistance(s)</b> at the top of the traits; if it is
@@ -118,21 +120,21 @@ export function HowToUse({ open, onClose }: Props) {
           </li>
 
           <li>
-            <h3>Attack Bonus and Save DC</h3>
+            <h3>Attack bonus and save DC</h3>
             <p>
-              Enter the <b>Actual Attack Bonus</b>: proficiency bonus plus the ability
-              modifier of its attacks, and the <b>Actual Save DC</b> of its abilities that
+              Enter the <b>Actual attack bonus</b>: proficiency bonus plus the ability
+              modifier of its attacks, and the <b>Actual save DC</b> of its abilities that
               force saving throws. The calculator uses whichever of the two gives the
-              higher CR, so if the monster forces no saves, set the Save DC to 1.
+              higher CR, so if the monster forces no saves, set the save DC to 1.
             </p>
           </li>
 
           <li>
-            <h3>Damage per Round</h3>
+            <h3>Damage per round</h3>
             <p>
               Use its strongest attacks. If every round is the same, one round is enough;
               if the damage changes from round to round, add rounds up to three with{' '}
-              <b>+ round</b>.
+              <b>+ Round</b>.
             </p>
             <p>
               Enter each round&rsquo;s average damage. <b>Primary</b> and{' '}
@@ -159,7 +161,7 @@ export function HowToUse({ open, onClose }: Props) {
             <h3>Traits</h3>
             <p>
               Hover over or tap the{' '}
-              <span className="info-btn static" role="img" aria-label="info button">i</span>{' '}
+              <span className="info-btn static" role="img" aria-label="info button"><InfoIcon /></span>{' '}
               beside a trait to see what it does and how it changes the CR, and tick the
               ones that apply. The traits under <b>No effect on CR</b> don&rsquo;t change it.
             </p>
@@ -179,9 +181,9 @@ export function HowToUse({ open, onClose }: Props) {
         </p>
       </div>
       <div className="guide-foot">
-        <button type="button" className="guide-ok" onClick={close}>
+        <Button className="ui-btn-key guide-ok" onClick={close}>
           OK
-        </button>
+        </Button>
       </div>
     </dialog>
   );

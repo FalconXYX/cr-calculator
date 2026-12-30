@@ -12,6 +12,7 @@ import {
   useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
 import type { ReactNode } from 'react';
+import { InfoIcon } from '@primer/octicons-react';
 
 export interface PopoverContent {
   title: string;
@@ -213,7 +214,7 @@ export function InfoButton({ content, label }: { content: PopoverContent; label:
         if (ref.current) api.toggle(id, ref.current, content);
       }}
     >
-      i
+      <InfoIcon />
     </button>
   );
 }

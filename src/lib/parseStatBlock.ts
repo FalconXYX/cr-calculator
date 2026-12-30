@@ -741,7 +741,7 @@ function nameIn(lines: readonly string[]): { name: string; at: number } {
   if (scrambled) name = name.toUpperCase();
   /* Title case, with the small words small — except at the start, which a
      quote mark in front of the name does not move. */
-  if (!/[a-z]/.test(name)) name = name.toLowerCase()
+  if (/[A-Z]/.test(name) && !/[a-z]/.test(name)) name = name.toLowerCase()
     .replace(/\b[a-z]/g, (c) => c.toUpperCase())
     .replace(/\b(Of|The|And|A|An|In|On|To|From)\b/g, (w, _m, at: number, all: string) =>
       (/^[^A-Za-z]*$/.test(all.slice(0, at)) ? w : w.toLowerCase()))
@@ -777,6 +777,7 @@ export function parseStatBlock(input: string): ParseResult {
     /* "Humanoid (Goblinoid)" keeps its tag, which every export has a place for. */
     const [, tag = ''] = /^[^,(]*?( \([^()]+\))/.exec(meta) ?? [];
     if (type) block.type = type + tag;
+    if (/\bswarm of\b/i.test(meta)) report.unsure.push(`The swarm is kept as ${block.type}, its creature type`);
     const alignmentIn = (line: string): string | undefined => [...ALIGNMENTS]
       .sort((a, b) => b.length - a.length)
       .find((a) => new RegExp(`\\b${a}\\b`, 'i').test(line));
@@ -804,7 +805,7 @@ export function parseStatBlock(input: string): ParseResult {
   else {
     block.acValue = ac;
     /* "AC 15 (natural armor)", and not the roll in "AC 13 Initiative +0 (10)". */
-    block.acNote = first(printed('Armor Class'), /^\d+ ?\(([^)]+)\)/) ?? '';
+    block.acNote = first(printed('Armor Class'), /^\d+ ?\(((?:[^()]|\([^()]*\))+)\)/) ?? '';
     report.took.push(`Armor Class ${ac}${block.acNote ? ` (${block.acNote})` : ''}`);
   }
 
@@ -912,7 +913,7 @@ export function parseStatBlock(input: string): ParseResult {
   const languages = printed('Languages');
   if (languages) {
     block.telepathy = firstNumber(languages, /telepathy\s*(\d+)/i) ?? 0;
-    block.languages = languages.split(/[;,]/).map((x) => x.trim())
+    block.languages = languages.split(/[;,](?![^()]*\))/).map((x) => x.trim())
       .filter((x) => x && !isNothing(x) && !/telepathy/i.test(x));
   }
 

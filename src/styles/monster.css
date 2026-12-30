@@ -1,0 +1,379 @@
+/* Monster Maker: the closed bar, the editor column and the toolbar above the preview. */
+
+/* ── The closed bar ────────────────────────────────────────────────── */
+
+.mm-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-8);
+  width: 100%;
+  height: var(--row-section);
+  padding: 0 var(--base-size-8);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+.mm-toggle:hover { background: var(--bgColor-muted); }
+.mm-toggle:focus-visible { outline-offset: -2px; }
+.monster.open .mm-toggle { border-bottom: var(--borderWidth-thin) solid var(--borderColor-default); }
+.monster.open .mm-toggle .mm-chev { transform: rotate(90deg); }
+.mm-body[hidden] { display: none; }
+
+/* ── Columns ───────────────────────────────────────────────────────── */
+
+.mm-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 408px) minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* The preview never scrolls by itself; the form rides beside it and scrolls only
+   when it is taller than the window. `align-self: start` lets it stick. */
+.mm-editor {
+  align-self: start;
+  position: sticky;
+  top: var(--base-size-8);
+  min-width: 0;
+  max-height: calc(100vh - 2 * var(--base-size-8));
+  overflow-y: auto;
+}
+.mm-preview {
+  min-width: 0;
+  padding: var(--base-size-16);
+  border-left: var(--borderWidth-thin) solid var(--borderColor-default);
+  background: var(--bgColor-muted);
+}
+.mm-undo { display: none; }
+
+/* A scrollbar with its own lane, seen only while the pane is in use. */
+.mm-editor, .mm-catalog-list { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+:is(.mm-editor, .mm-catalog-list):is(:hover, :focus-within) { scrollbar-color: var(--borderColor-default) transparent; }
+
+/* ── Section rows ──────────────────────────────────────────────────── */
+
+.mm-sec-head {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-8);
+  width: 100%;
+  height: var(--row-section);
+  padding: 0 var(--base-size-12);
+  border: 0;
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  background: transparent;
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+.mm-sec-head:hover { background: var(--bgColor-muted); }
+.mm-sec-head:focus-visible { outline-offset: -2px; }
+.mm-chev { flex: none; color: var(--fgColor-muted); }
+.mm-sec.open .mm-sec-head { border-color: var(--bgColor-accent-emphasis); background: var(--bgColor-accent-emphasis); color: var(--fgColor-onEmphasis); }
+.mm-sec.open .mm-chev { transform: rotate(90deg); color: inherit; }
+.mm-sec.open .mm-count { background: var(--brand-fill-active); }
+.mm-sec-title { flex: 1; min-width: 0; }
+.mm-count {
+  min-width: var(--base-size-20);
+  padding: 0 var(--base-size-4);
+  border-radius: var(--borderRadius-full);
+  background: var(--bgColor-neutral-muted);
+  font-size: var(--text-body-size-small);
+  line-height: var(--base-size-20);
+  text-align: center;
+}
+
+.mm-sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--base-size-8);
+  padding: var(--base-size-12);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
+  background: var(--bgColor-muted);
+}
+.mm-sec-body > .mm-note { margin: 0; }
+
+/* ── Fields ────────────────────────────────────────────────────────── */
+
+.mm-field { display: flex; align-items: center; gap: var(--base-size-8); min-height: var(--row-field); }
+.mm-label { flex: none; width: 128px; font-size: var(--text-body-size-medium); line-height: var(--base-size-20); color: var(--fgColor-muted); }
+.mm-field .mm-text { flex: 1; min-width: 0; }
+.mm-suffix { font-size: var(--text-body-size-small); color: var(--fgColor-muted); }
+.app .mm-num { flex: none; width: 64px; }
+/* Room for descenders in a 26 px select. */
+.monster .field-select select { padding-block: 0; }
+.mm-textarea { display: block; width: 100%; line-height: var(--base-size-20); resize: vertical; }
+
+.mm-check { display: flex; align-items: center; gap: var(--base-size-8); min-height: var(--row-field); cursor: pointer; }
+.mm-check input { margin: 0; }
+
+.mm-note { margin: var(--base-size-4) 0; font-size: var(--text-body-size-small); line-height: var(--base-size-16); color: var(--fgColor-muted); }
+.mm-note b { font-weight: var(--base-text-weight-semibold); color: var(--fgColor-default); }
+
+.mm-ability-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--base-size-8) var(--base-size-16); }
+.mm-ability { display: flex; align-items: center; gap: var(--base-size-8); }
+.mm-ability .mm-label { width: 32px; font-size: var(--text-body-size-small); font-weight: var(--base-text-weight-semibold); }
+.mm-mod { font-size: var(--text-body-size-small); font-variant-numeric: tabular-nums; color: var(--fgColor-muted); white-space: nowrap; }
+
+/* What attack bonuses or save DCs come to, laid out as a sum on one line. */
+.mm-basis { flex-wrap: wrap; column-gap: var(--base-size-4); }
+.mm-basis .mm-label { width: 72px; }
+@media (max-width: 400px) {
+  .mm-basis .mm-label { width: 100%; }
+}
+
+.mm-readout { display: grid; grid-template-columns: auto 1fr; gap: var(--base-size-4) var(--base-size-8); align-items: baseline; }
+.mm-readout span { color: var(--fgColor-muted); }
+.mm-readout b { font-weight: var(--base-text-weight-semibold); font-variant-numeric: tabular-nums; }
+.mm-readout .mm-cr { color: var(--cr); }
+
+/* ── Progress ──────────────────────────────────────────────────────── */
+
+.mm-progress {
+  overflow: hidden;
+  flex: 1 1 140px;
+  min-width: 120px;
+  height: var(--base-size-4);
+  border-radius: var(--borderRadius-full);
+  background: var(--borderColor-muted);
+}
+.mm-progress-fill {
+  width: 0;
+  height: 100%;
+  border-radius: var(--borderRadius-full);
+  background: var(--bgColor-accent-emphasis);
+  transition: width .2s ease;
+}
+/* Work of unknown length paces rather than sitting at a made-up figure. */
+.mm-progress-fill.waiting { width: 35%; animation: mm-pace 1.15s ease-in-out infinite; }
+@keyframes mm-pace {
+  0% { margin-left: -35%; }
+  100% { margin-left: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mm-progress-fill { transition: none; }
+  .mm-progress-fill.waiting { margin-left: 0; width: 100%; opacity: .45; animation: none; }
+}
+
+/* ── Chips ─────────────────────────────────────────────────────────── */
+
+.mm-chips { display: flex; flex-wrap: wrap; gap: var(--base-size-4); }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--base-size-4);
+  min-height: var(--base-size-24);
+  padding: 0 var(--base-size-8);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-full);
+  background: var(--bgColor-default);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-medium);
+  line-height: var(--base-size-16);
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--borderColor-accent-emphasis); color: var(--fgColor-accent); }
+.chip:is(.on, .tier-expertise) {
+  border-color: var(--bgColor-accent-emphasis);
+  background: var(--bgColor-accent-emphasis);
+  color: var(--fgColor-onEmphasis);
+}
+/* High contrast takes the fill away, which is all that marks a chosen chip. */
+@media (forced-colors: active) {
+  .chip.on { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
+/* Proficient is tinted with a tick; expertise is filled with a star. */
+.chip.tier-proficient { border-color: var(--borderColor-accent-emphasis); background: var(--bgColor-accent-muted); color: var(--fgColor-accent); }
+.mm-chip-add { display: flex; gap: var(--base-size-4); flex: 1 1 140px; min-width: 140px; }
+.mm-chip-add .mm-text { flex: 1; min-width: 0; }
+
+/* A note, not an error: the choice stands. */
+.mm-warn {
+  padding: var(--base-size-8) var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-left: var(--base-size-4) solid var(--data-2);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+  font-size: var(--text-body-size-small);
+  line-height: var(--base-size-16);
+}
+.mm-warn p + p { margin-top: var(--base-size-8); }
+.mm-warn b { display: block; font-weight: var(--base-text-weight-semibold); }
+
+/* ── Entries, saved monsters ───────────────────────────────────────── */
+
+.mm-entries { display: flex; flex-direction: column; gap: var(--base-size-8); }
+/* The way back from a delete or a preset, in sight however far down the list. */
+.mm-entries > [role="status"] { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--base-size-4) 0; background: var(--bgColor-muted); }
+.mm-entry, .mm-saved {
+  padding: var(--base-size-8);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+}
+.mm-entry-top, .mm-entry-controls { display: flex; align-items: center; gap: var(--base-size-4); margin-bottom: var(--base-size-8); }
+.mm-entry-top .mm-entry-name { flex: 1; min-width: 0; font-weight: var(--base-text-weight-semibold); }
+.mm-entry-controls { flex-wrap: wrap; }
+.mm-entry-controls > * { flex: 1 1 112px; min-width: 0; }
+.mm-entry-controls > button, .mm-entry-controls > .mm-basis-pick { flex: none; }
+.mm-textarea + .mm-basis-pick { margin-top: var(--base-size-8); }
+.mm-add { align-self: flex-start; }
+
+.mm-saved { display: flex; align-items: center; gap: var(--base-size-8); padding-block: var(--base-size-4); }
+.mm-saved-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: var(--base-text-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+.mm-saved-name:hover { color: var(--fgColor-accent); }
+
+/* The real file input, clear, over the button that stands for it. */
+.app .mm-pick { position: relative; cursor: pointer; }
+.mm-pick input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.mm-pick:has(:focus-visible) { outline: 2px solid var(--focus-outline-color); outline-offset: 2px; }
+
+/* ── What was read out of pasted text ──────────────────────────────── */
+
+.mm-parse {
+  display: grid;
+  gap: var(--base-size-8);
+  padding: var(--base-size-8) var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+}
+.mm-parse-col h4 { font-size: var(--text-body-size-small); line-height: var(--base-size-20); }
+.mm-parse-col.unsure h4 {
+  display: inline-block;
+  padding: 0 var(--base-size-4);
+  border-radius: var(--borderRadius-small);
+  background: var(--data-2);
+  color: var(--data-on-yellow);
+}
+.mm-parse-col.missing h4 { color: var(--fgColor-muted); }
+.mm-parse-col ul { margin: 0; padding-left: var(--base-size-16); font-size: var(--text-body-size-small); line-height: var(--base-size-16); }
+.mm-parse-col li + li { margin-top: var(--base-size-4); }
+
+/* ── Catalogue ─────────────────────────────────────────────────────── */
+
+.mm-catalog {
+  padding: var(--base-size-8);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+}
+.mm-catalog-top { display: flex; align-items: center; gap: var(--base-size-4); }
+.mm-catalog-top .mm-text { flex: 1 1 0; min-width: 0; }
+.mm-catalog > .mm-note { margin: var(--base-size-4) 0 0; }
+.mm-catalog-toggle { margin-top: var(--base-size-4); color: var(--fgColor-muted); }
+/* No overscroll containment: a wheel at the end of the list moves the pane. */
+.mm-catalog-list { max-height: 280px; overflow-y: auto; margin-top: var(--base-size-4); }
+.mm-catalog-list:empty { margin-top: 0; }
+.mm-catalog-row {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-8);
+  width: 100%;
+  min-height: var(--row-stat);
+  padding: var(--base-size-4) var(--base-size-8);
+  border: 0;
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  background: none;
+  line-height: var(--base-size-20);
+  text-align: left;
+  cursor: pointer;
+}
+.mm-catalog-row:last-child { border-bottom: 0; }
+.mm-catalog-row:hover { background: var(--bgColor-muted); color: var(--fgColor-accent); }
+.mm-catalog-row:focus-visible { outline-offset: -2px; }
+.mm-catalog-name { flex: 1 1 auto; min-width: 0; }
+.mm-catalog-note { flex: none; font-size: var(--text-body-size-small); color: var(--fgColor-muted); }
+
+/* ── Toolbar ───────────────────────────────────────────────────────── */
+
+.mm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-4);
+}
+.mm-preview > .mm-tools { margin-bottom: var(--base-size-12); }
+
+/* The column choice is a view, not an export, so it sits at the far end. */
+.mm-cols {
+  display: inline-flex;
+  height: var(--control-small-size);
+  margin-left: auto;
+  padding: var(--base-size-2, 2px);
+  border-radius: var(--borderRadius-medium);
+  background: var(--controlTrack-bgColor-rest);
+}
+.mm-cols button {
+  padding: 0 var(--base-size-8);
+  border: var(--borderWidth-thin) solid transparent;
+  border-radius: var(--borderRadius-small);
+  background: transparent;
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mm-cols button[aria-pressed="true"] {
+  border-color: var(--controlKnob-borderColor-rest);
+  background: var(--controlKnob-bgColor-rest);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.mm-menu { position: relative; display: inline-flex; }
+.mm-menu-list {
+  position: absolute;
+  top: calc(100% + var(--base-size-4));
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  padding: var(--base-size-4);
+  border-radius: var(--borderRadius-medium);
+  background: var(--overlay-bgColor);
+  box-shadow: var(--shadow-floating-small);
+}
+.mm-menu-item {
+  min-height: var(--control-small-size);
+  padding: 0 var(--base-size-12);
+  border: 0;
+  border-radius: var(--borderRadius-small);
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mm-menu-item:is(:hover, :focus-visible) { background: var(--control-transparent-bgColor-hover); outline: none; }
+
+.mm-tools .mm-note { flex: 1 1 100%; min-width: 0; margin: 0; }
+.mm-tools [role="status"] { display: flex; flex-wrap: wrap; gap: var(--base-size-4) var(--base-size-12); }
+/* Empty, a status takes no room, but stays in the tree to be spoken. */
+.mm-tools [role="status"]:empty, .mm-entries > [role="status"]:empty { position: absolute; padding: 0; }
+
+@media (pointer: coarse) {
+  .monster { --row-field: var(--base-size-32); }
+  .app .mm-textarea { font-size: var(--text-body-size-large); }
+  .mm-sec-head, .mm-toggle { height: var(--control-large-size); }
+  .chip, .mm-cols, .mm-menu-item { min-height: var(--base-size-32); }
+}
+
+@media (max-width: 860px) {
+  .mm-panes { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked, a sticky form would sit on the block it is editing. */
+  .mm-editor { position: static; max-height: none; overflow-y: visible; }
+  .mm-undo { display: block; margin: 0; padding: var(--base-size-8) var(--base-size-12); border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted); }
+  .mm-preview { padding: var(--base-size-8); border-left: 0; border-top: var(--borderWidth-thin) solid var(--borderColor-default); }
+}

@@ -1,0 +1,248 @@
+/*
+ * CR Calculator's own colours on Primer's tokens, set in Montserrat. Every colour, font and radius that differs from
+ * Primer lives here, and no other file declares a value that differs by theme.
+ *
+ * Charcoal carries the bars, ivory the surfaces. Blue can be pressed, is chosen or has focus. Pink-red is a challenge
+ * rating. Yellow is the one thing to look at.
+ *
+ * :root plus Primer's own attribute pair is (0,3,0), above Primer's (0,2,0) theme blocks in any load order.
+ */
+
+:root {
+  --fontStack-sansSerif: "Montserrat Variable", Montserrat, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --fontStack-sansSerifDisplay: var(--fontStack-sansSerif);
+  --fontStack-system: var(--fontStack-sansSerif);
+
+  /* a challenge rating, and nothing else */
+  --cr: var(--data-ink-5);
+
+  /* the stat block is the user's document: its book faces and colours, which the exported PNG shares */
+  --sb-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  --sb-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Google asks for its mark unaltered, on white */
+  --google-paper: #ffffff;
+}
+
+:root[data-color-mode="light"][data-light-theme="light"] {
+  color-scheme: light;
+
+  /* surfaces, text and controls */
+  --page-bg: #dcdec9;
+  --bgColor-default: #f6f7eb;
+  --bgColor-muted: #eceedd;
+  --bgColor-inset: #eceedd;
+  --bgColor-disabled: #eceedd;
+  --bgColor-neutral-muted: #dbdcc8;
+  --field-bg: #fdfdf7;
+  --fgColor-default: #2f2f2f;
+  --fgColor-muted: #646464;
+  --fgColor-disabled: #a09f95;
+  --borderColor-default: #b4b6a2;
+  --borderColor-muted: #dbdcc8;
+  --control-bgColor-rest: #fdfdf7;
+  --control-bgColor-hover: #eceedd;
+  --control-bgColor-active: #dbdcc8;
+  --control-bgColor-disabled: #eceedd;
+  --control-borderColor-rest: #b4b6a2;
+  --control-borderColor-emphasis: #84867a;
+  --control-borderColor-disabled: #dbdcc8;
+  --control-fgColor-rest: #2f2f2f;
+  --control-fgColor-placeholder: #646464;
+  --control-fgColor-disabled: #a09f95;
+  --control-transparent-bgColor-hover: #eceedd;
+  --control-transparent-bgColor-active: #dbdcc8;
+  --control-checked-bgColor-rest: var(--brand-fill);
+  --control-checked-borderColor-rest: var(--brand-fill);
+  --controlTrack-bgColor-rest: #dbdcc8;
+  --controlKnob-bgColor-rest: #fdfdf7;
+  --controlKnob-borderColor-rest: #b4b6a2;
+  --button-default-bgColor-rest: #fdfdf7;
+  --button-default-borderColor-rest: #b4b6a2;
+  --button-default-fgColor-rest: #2f2f2f;
+  --button-default-bgColor-disabled: #eceedd;
+  --button-default-borderColor-disabled: #dbdcc8;
+  --button-default-fgColor-disabled: #a09f95;
+  --button-invisible-bgColor-hover: #eceedd;
+  --button-invisible-bgColor-active: #dbdcc8;
+  --button-invisible-fgColor-rest: #2f2f2f;
+  --counter-bgColor-muted: #dbdcc8;
+  --buttonCounter-default-bgColor-rest: #dbdcc8;
+  --overlay-bgColor: #f6f7eb;
+  --overlay-borderColor: #b4b6a2;
+
+  /* the charcoal bars, and the lighter one over a group */
+  --chrome-bg: #494949;
+  --chrome-hover: #5c5c5c;
+  --chrome-line: #6d6d6d;
+  --chrome-field: #3a3a3a;
+  --chrome-group: #636363;
+  --cr-bg: #ffe3e7;
+
+  /* white on the fill 4.5:1 */
+  --brand: #17699f;
+  --brand-fill: #227cb7;
+  --brand-fill-hover: #1d6fa5;
+  --brand-fill-active: #17699f;
+
+  /* accent: links, focus, selection, checked controls, current nav and tab */
+  --fgColor-accent: var(--brand);
+  --bgColor-accent-emphasis: var(--brand-fill);
+  --bgColor-accent-muted: #ddeffb;
+  --borderColor-accent-emphasis: var(--brand-fill);
+  --borderColor-accent-muted: #17699f66;
+  --focus-outline-color: #2892d7;
+  --control-checked-bgColor-hover: var(--brand-fill-hover);
+  --control-checked-bgColor-active: var(--brand-fill-active);
+  --selection-bgColor: #2892d733;
+
+  /* yellow: look at this; red: a challenge rating */
+  --data-2: #fffc31;
+  --data-on-yellow: #3b3b00;
+  --data-ink-5: #c22a42;
+
+  --sb-paper: #f6f7eb;
+  --sb-text: #2f2f2f;
+  --sb-red: #c22a42;
+  --sb-edge: #b4b6a2;
+  --sb-divider: #dbdcc8;
+
+  /* primary button in blue */
+  --button-primary-bgColor-rest: var(--brand-fill); /* white text 6.88:1 */
+  --button-primary-bgColor-hover: var(--brand-fill-hover);
+  --button-primary-bgColor-active: var(--brand-fill-active);
+  --button-primary-bgColor-disabled: #96b4ca;
+  --button-primary-borderColor-disabled: #96b4ca;
+  --button-primary-fgColor-rest: #ffffff;
+  --button-primary-iconColor-rest: #ffffffcc;
+  --button-primary-fgColor-disabled: #ffffffcc;
+  --button-primary-shadow-selected: inset 0 1px 0 0 #0104094d;
+  --buttonCounter-primary-bgColor-rest: #ffffff1f;
+  --button-default-borderColor-hover: #8d8f7c;
+}
+
+:root[data-color-mode="dark"][data-dark-theme="dark"] {
+  color-scheme: dark;
+
+  /* surfaces, text and controls */
+  --page-bg: #0f1319;
+  --bgColor-default: #1a1f27;
+  --bgColor-muted: #232935;
+  --bgColor-inset: #232935;
+  --bgColor-disabled: #232935;
+  --bgColor-neutral-muted: #2b3340;
+  --field-bg: #10141a;
+  --fgColor-default: #f6f7eb;
+  --fgColor-muted: #97a2b2;
+  --fgColor-disabled: #5f6a7a;
+  --borderColor-default: #333c4a;
+  --borderColor-muted: #2b3340;
+  --control-bgColor-rest: #10141a;
+  --control-bgColor-hover: #232935;
+  --control-bgColor-active: #2b3340;
+  --control-bgColor-disabled: #232935;
+  --control-borderColor-rest: #3d4654;
+  --control-borderColor-emphasis: #717d90;
+  --control-borderColor-disabled: #2b3340;
+  --control-fgColor-rest: #f6f7eb;
+  --control-fgColor-placeholder: #97a2b2;
+  --control-fgColor-disabled: #5f6a7a;
+  --control-transparent-bgColor-hover: #232935;
+  --control-transparent-bgColor-active: #2b3340;
+  --control-checked-bgColor-rest: var(--brand-fill);
+  --control-checked-borderColor-rest: var(--brand-fill);
+  --controlTrack-bgColor-rest: #2b3340;
+  --controlKnob-bgColor-rest: #10141a;
+  --controlKnob-borderColor-rest: #3d4654;
+  --button-default-bgColor-rest: #10141a;
+  --button-default-borderColor-rest: #3d4654;
+  --button-default-fgColor-rest: #f6f7eb;
+  --button-default-bgColor-disabled: #232935;
+  --button-default-borderColor-disabled: #2b3340;
+  --button-default-fgColor-disabled: #5f6a7a;
+  --button-invisible-bgColor-hover: #232935;
+  --button-invisible-bgColor-active: #2b3340;
+  --button-invisible-fgColor-rest: #f6f7eb;
+  --counter-bgColor-muted: #2b3340;
+  --buttonCounter-default-bgColor-rest: #2b3340;
+  --overlay-bgColor: #1a1f27;
+  --overlay-borderColor: #333c4a;
+
+  /* the bars stay the darkest band, as in light */
+  --chrome-bg: #080b0f;
+  --chrome-hover: #232b36;
+  --chrome-line: #3a4453;
+  --chrome-field: #1a212b;
+  --chrome-group: #313b49;
+  --cr-bg: #3a1e28;
+
+  --brand: #63b5ee;
+  --brand-fill: #227cb7;
+  --brand-fill-hover: #2580bd;
+  --brand-fill-active: #1d6fa5;
+
+  /* accent */
+  --fgColor-accent: var(--brand);
+  --bgColor-accent-emphasis: var(--brand-fill);
+  --bgColor-accent-muted: #11293b;
+  --borderColor-accent-emphasis: var(--brand-fill);
+  --borderColor-accent-muted: #63b5ee66;
+  --focus-outline-color: #2892d7;
+  --control-checked-bgColor-hover: var(--brand-fill-hover);
+  --control-checked-bgColor-active: var(--brand-fill-active);
+  --selection-bgColor: #227cb7b3;
+
+  /* yellow: look at this; red: a challenge rating */
+  --data-2: #fffc31;
+  --data-on-yellow: #2e2e00;
+  --data-ink-5: #ff8b9d;
+
+  --sb-paper: #1a1f27;
+  --sb-text: #f6f7eb;
+  --sb-red: #ff8b9d;
+  --sb-edge: #333c4a;
+  --sb-divider: #262d38;
+
+  /* primary button in blue */
+  --button-primary-bgColor-rest: var(--brand-fill); /* white text 5.94:1 */
+  --button-primary-bgColor-hover: var(--brand-fill-hover);
+  --button-primary-bgColor-active: var(--brand-fill-active);
+  --button-primary-bgColor-disabled: #213e52;
+  --button-primary-borderColor-disabled: #213e52;
+  --button-primary-fgColor-rest: #ffffff;
+  --button-primary-iconColor-rest: #ffffff;
+  --button-primary-fgColor-disabled: #ffffff66;
+  --button-primary-shadow-selected: 0 0 0 0 #00000000;
+  --buttonCounter-primary-bgColor-rest: #ffffff1f;
+  --button-default-borderColor-hover: #656c76;
+}
+
+/* On a bar, in both themes: ivory words, and controls that sit in the charcoal. */
+:is(.titlebar, .pane-head, .overall, .mm-toggle, .ref-toggle, .guide-head, .stats .group-head) {
+  --bgColor-default: var(--chrome-bg);
+  --bgColor-muted: var(--chrome-hover);
+  --bgColor-neutral-muted: var(--chrome-line);
+  --counter-bgColor-muted: var(--chrome-line);
+  --fgColor-default: #f6f7eb;
+  --fgColor-muted: #d6d7cb;
+  --fgColor-disabled: #8e8e88;
+  --fgColor-accent: #9fd3f7;
+  --borderColor-default: var(--chrome-line);
+  --borderColor-muted: var(--chrome-line);
+  --control-bgColor-rest: var(--chrome-field);
+  --control-borderColor-rest: var(--chrome-line);
+  --control-fgColor-rest: #f6f7eb;
+  --control-iconColor-rest: #f6f7eb;
+  --control-transparent-bgColor-hover: var(--chrome-hover);
+  --button-default-bgColor-rest: var(--chrome-field);
+  --button-default-borderColor-rest: var(--chrome-line);
+  --button-default-fgColor-rest: #f6f7eb;
+  --button-default-bgColor-disabled: transparent;
+  --button-default-borderColor-disabled: var(--chrome-line);
+  --button-default-fgColor-disabled: #8e8e88;
+  --button-invisible-fgColor-rest: #f6f7eb;
+  --button-invisible-iconColor-rest: #d6d7cb;
+  --button-invisible-bgColor-hover: var(--chrome-hover);
+  --button-invisible-bgColor-active: var(--chrome-hover);
+  --cr: #ff5d73;
+}

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-color-mode="light" data-light-theme="light" data-dark-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>CR Calculator — D&amp;D 5e Monster Challenge Rating</title>
 <meta name="description" content="Calculate a D&amp;D 5e monster's challenge rating from its defensive and offensive statistics.">
 
@@ -13,7 +13,23 @@
 <link rel="icon" type="image/png" href="/favicon-96.png" sizes="96x96">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#494949">
+<!-- The theme before first paint, worked out as pickedTheme() in App.tsx does; the colours equal --bgColor-default. -->
+<script>
+  (function () {
+    function read(key) {
+      try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+    }
+    var device = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    var old = read('cr-calc-theme');
+    var picked = old !== null && old !== device ? old : read('cr-calc-theme-picked');
+    var theme = picked === 'light' || picked === 'dark' ? picked : device;
+    document.documentElement.setAttribute('data-color-mode', theme);
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#080b0f' : '#494949');
+  })();
+</script>
+<style>html{background:#dcdec9}html[data-color-mode="dark"]{background:#0f1319}</style>
 
 <!-- The card a link to this unfurls into. og:image has to be absolute: the
      scraper fetching it has no page to resolve a relative path against. -->

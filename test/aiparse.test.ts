@@ -262,6 +262,7 @@ const answering = (status: number, body: unknown): typeof fetch => (async (url: 
 
 const DAY = Date.UTC(2026, 9, 11, 12);
 store.clear();
+is('text the Worker would refuse is not sent', (await readWithAi('x'.repeat(AI_MAX_INPUT + 1), raw, { force: true, url: 'https://reader.test', fetch: answering(200, {}) })).via, 'off');
 is('no Worker means no request', (await readWithAi(OCR, raw, { url: '', fetch: answering(200, {}) })).via, 'off');
 is('- and nothing was sent', calls.length, 0);
 

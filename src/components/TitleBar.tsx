@@ -1,3 +1,5 @@
+import { Button, IconButton, Select } from '@primer/react';
+import { InfoIcon, MoonIcon, SunIcon, XIcon } from '@primer/octicons-react';
 import { InfoButton } from './Popover.tsx';
 import { HELP } from '../lib/help.ts';
 import { TIERS } from '../lib/crTable.ts';
@@ -27,72 +29,72 @@ export function TitleBar({
   profileNames, currentProfile, onLoadProfile, onSaveProfile, onDeleteProfile, sync, onHelp,
 }: Props) {
   return (
-    <div className="titlebar">
+    <header className="titlebar">
       <div className="titlebar-left">
         <h1>CR Calculator</h1>
-        <button
-          className="info-btn help-btn"
-          type="button"
+        <IconButton
+          size="small"
+          variant="invisible"
+          icon={InfoIcon}
+          unsafeDisableTooltip
           aria-label="How to use the CR Calculator"
           title="How to use the CR Calculator"
           onClick={onHelp}
-        >
-          i
-        </button>
+        />
       </div>
       <div className="titlebar-right">
         <span className="tb-group">
-          <select
+          <Select
             id="profileSelect"
+            size="small"
             aria-label="Saved profiles"
             value={currentProfile}
             onChange={(e) => onLoadProfile(e.target.value)}
           >
             <option value="">{profileNames.length ? 'Load…' : 'No profiles'}</option>
             {profileNames.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-          <button className="btn" type="button" onClick={onSaveProfile}>Save</button>
-          <button
+          </Select>
+          <Button size="small" className="ui-btn" onClick={onSaveProfile}>Save</Button>
+          <IconButton
             id="profileDelete"
-            className="btn"
-            type="button"
+            className="ui-btn"
+            size="small"
+            icon={XIcon}
+            unsafeDisableTooltip
             aria-label="Delete this profile"
             title="Delete this profile"
             disabled={!currentProfile}
             onClick={onDeleteProfile}
-          >
-            ×
-          </button>
+          />
         </span>
         <span className="tb-group">
           <label htmlFor="tier">Target CR</label>
-          <select
+          <Select
             id="tier"
+            size="small"
             aria-label="Target CR range"
             value={tierId}
             onChange={(e) => onTier(e.target.value as TierId)}
           >
             {TIERS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-          </select>
+          </Select>
           <InfoButton content={HELP.tier!} label="What does the target CR range change?" />
         </span>
         <span className="tb-group">
-          <button className="btn vibe" type="button" onClick={onVibeCheck}>
-            Vibe Check CR
-          </button>
+          <Button size="small" variant="primary" onClick={onVibeCheck}>Vibe Check CR</Button>
           <InfoButton content={HELP.vibe!} label="What does a vibe check do?" />
         </span>
-        <button className="btn" type="button" onClick={onReset}>Reset</button>
+        <Button size="small" className="ui-btn" onClick={onReset}>Reset</Button>
         <GoogleSyncButton sync={sync} />
-        <button
-          className="icon-btn"
-          type="button"
+        <IconButton
+          className="ui-btn"
+          size="small"
+          icon={theme === 'dark' ? SunIcon : MoonIcon}
+          unsafeDisableTooltip
           aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
           onClick={onTheme}
-        >
-          ◐
-        </button>
+        />
       </div>
-    </div>
+    </header>
   );
 }

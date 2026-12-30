@@ -294,7 +294,7 @@ function findTop(
     const text = line.slice(0, labels[0]?.start).trim();
     /* A line that wrapped is as long as the column is wide. */
     const isFull = previous.length + 1 + line.split(' ', 1)[0]!.length > width * 0.8;
-    if (/\w/.test(text) && fileText(top, text, isFull)) end = at + 1;
+    if (/[\p{L}\p{N}]/u.test(text) && fileText(top, text, isFull)) end = at + 1;
     for (const { field, value, isItsKind } of labels) {
       /* The first of two lines counts, unless it was only a heading: "Movement". */
       const known = top.fields.get(field);

@@ -1161,6 +1161,15 @@ is('a one-word name is its own noun', selfNameFor('Balrog'), 'balrog');
 /* A swarm calls itself the swarm, not the bats. */
 is('a name built round "of" keeps the first word', selfNameFor('Swarm of Bats'), 'swarm');
 is('an empty name gives nothing', selfNameFor('   '), '');
+is('an accent stays in the noun', selfNameFor('Dire Löwe'), 'löwe');
+is('a tag in brackets is not the noun', selfNameFor('Goblin (Elite)'), 'goblin');
+{
+  const accented = S.defaultStatBlock();
+  accented.entries.action = [{ id: 'a', name: 'Bite', text: 'The zombié bites. The zombié is slow.' }];
+  is('nor cut from what the prose says', findSelfName(accented)?.noun, 'zombié');
+  is('- which can be renamed whole',
+    renameThroughout(accented, 'zombié', 'löwe').next.entries.action[0]!.text, 'The löwe bites. The löwe is slow.');
+}
 
 const drake = renameThroughout(wolf, 'wolf', 'drake');
 is('every mention is swapped', drake.changed, 2);

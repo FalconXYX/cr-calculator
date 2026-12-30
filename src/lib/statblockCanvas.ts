@@ -122,11 +122,11 @@ export function paletteFromPage(element: Element): Palette {
   const read = (name: string, fallback: string): string =>
     style.getPropertyValue(name).trim() || fallback;
   return {
-    background: read('--panel', '#ffffff'),
-    text: read('--text', '#111111'),
-    accent: read('--result', '#8a2a2a'),
-    rule: read('--result', '#8a2a2a'),
-    serif: read('--serif', 'Georgia, serif'),
-    sans: read('--sans', 'Arial, sans-serif'),
+    background: read('--sb-paper', '#ffffff'),
+    text: read('--sb-text', '#111111'),
+    accent: read('--sb-red', '#8a2a2a'),
+    rule: read('--sb-red', '#8a2a2a'),
+    serif: read('--sb-serif', 'Georgia, serif'),
+    sans: read('--sb-sans', 'Arial, sans-serif'),
   };
 }
