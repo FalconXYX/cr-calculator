@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
+import { Button, Checkbox, IconButton, Select, TextInput } from '@primer/react';
+import {
+  ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronRightIcon, PlusIcon, StarFillIcon,
+  TriangleDownIcon, XIcon,
+} from '@primer/octicons-react';
 import { NumberField, PutBack } from '../Fields.tsx';
 import { ROWS_SHOWN, downloadFailed, watchDownloads } from '../../lib/catalog.ts';
 import { fill, shownPick } from '../../lib/linked.ts';
@@ -44,10 +49,10 @@ export function Section({ title, count, open, onToggle, children }: SectionProps
   return (
     <div className={`mm-sec${open ? ' open' : ''}`} ref={ref}>
       <button className="mm-sec-head" type="button" aria-expanded={open} onClick={onToggle}>
-        <span className="mm-chev" aria-hidden="true">›</span>
+        <ChevronRightIcon className="mm-chev" />
         <span className="mm-sec-title">{title}</span>
         {count !== undefined && (
-          <span className={`pill${count ? ' on' : ''}`}>{count}</span>
+          <span className="mm-count">{count}</span>
         )}
       </button>
       {open && <div className="mm-sec-body">{children}</div>}
@@ -76,9 +81,10 @@ interface TextFieldProps {
 export function TextField({ label, value, onChange, placeholder }: TextFieldProps) {
   return (
     <Field label={label}>
-      <input
+      <TextInput
         type="text"
-        className="mm-text"
+        size="small"
+        className="field-select ui-field mm-text"
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
@@ -105,10 +111,10 @@ export function SelectField({ label, value, options, onChange }: SelectFieldProp
   const known = options.includes(value);
   return (
     <Field label={label}>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select size="small" className="field-select mm-text" value={value} onChange={(e) => onChange(e.target.value)}>
         {!known && <option value={value}>{value || '—'}</option>}
         {options.map((o) => <option key={o} value={o}>{o}</option>)}
-      </select>
+      </Select>
     </Field>
   );
 }
@@ -132,7 +138,7 @@ export function NumField({ label, value, min, max, onChange, suffix }: NumFieldP
         max={max}
         onCommit={onChange}
         ariaLabel={label}
-        className="mm-num"
+        className="field mm-num"
       />
       {suffix && <span className="mm-suffix">{suffix}</span>}
     </div>
@@ -144,7 +150,7 @@ export function CheckField({ label, checked, onChange }: {
 }) {
   return (
     <label className="mm-check">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <Checkbox checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
   );
@@ -172,13 +178,15 @@ export function BasisField({ label, sets, basis, fixed, total, onChange }: Basis
   return (
     <div className="mm-field mm-basis">
       <span className="mm-label">{label}</span>
-      <select
+      <Select
+        size="small"
+        className="field-select"
         value={basis.ability}
         aria-label={`Ability for ${sets}`}
         onChange={(e) => onChange({ ...basis, ability: e.target.value as Ability })}
       >
         {ABILITY_OPTIONS}
-      </select>
+      </Select>
       <span className="mm-suffix">{fixed} +</span>
       <NumberField
         value={basis.plus}
@@ -186,7 +194,7 @@ export function BasisField({ label, sets, basis, fixed, total, onChange }: Basis
         max={10}
         onCommit={(plus) => onChange({ ...basis, plus })}
         ariaLabel={`Added to ${sets}`}
-        className="mm-num"
+        className="field mm-num"
       />
       <span className="mm-mod">= {total}</span>
     </div>
@@ -206,8 +214,9 @@ function BasisPick({ entry, sb, onPick }: {
   const shown = shownPick(entry, sb);
   if (!shown) return null;
   return (
-    <select
-      className="mm-basis-pick"
+    <Select
+      size="small"
+      className="field-select mm-basis-pick"
       value={shown}
       aria-label="Ability for these numbers"
       onChange={(e) => onPick(entry, e.target.value as Ability | 'typed')}
@@ -216,7 +225,7 @@ function BasisPick({ entry, sb, onPick }: {
       <option value="typed">Typed</option>
       {/* Reads the same, and leaves the one above free to be chosen for good. */}
       {shown === 'left' && <option value="left" hidden disabled>Typed</option>}
-    </select>
+    </Select>
   );
 }
 
@@ -273,14 +282,16 @@ export function ChipPicker({ options, selected, onChange, custom }: ChipPickerPr
           onClick={() => toggle(o)}
           title="Remove"
         >
-          {o} <span aria-hidden="true">×</span>
+          {o} <XIcon size={12} />
         </button>
       ))}
       {custom && (
         <span className="mm-chip-add">
-          <input
+          <TextInput
             type="text"
-            className="mm-text"
+            size="small"
+            className="field-select ui-field mm-text"
+            aria-label="Add"
             value={draft}
             placeholder="Add…"
             onChange={(e) => setDraft(e.target.value)}
@@ -288,7 +299,7 @@ export function ChipPicker({ options, selected, onChange, custom }: ChipPickerPr
             onBlur={add}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
           />
-          <button type="button" className="mini" onClick={add} disabled={!draft.trim()}>Add</button>
+          <Button size="small" className="ui-btn" onClick={add} disabled={!draft.trim()}>Add</Button>
         </span>
       )}
     </div>
@@ -338,6 +349,8 @@ export function TierPicker({ rows, onCycle }: { rows: TierRow[]; onCycle: (id: s
           aria-label={`${r.name}, ${PROFICIENCY_LABEL[r.tier]}`}
           onClick={() => onCycle(r.id)}
         >
+          {r.tier === 'proficient' && <CheckIcon size={12} />}
+          {r.tier === 'expertise' && <StarFillIcon size={12} />}
           {r.name}{r.tier !== 'none' && ` ${sign(r.bonus)}`}
         </button>
       ))}
@@ -387,22 +400,22 @@ export function CatalogPicker({
   return (
     <div className="mm-catalog">
       <div className="mm-catalog-top">
-        <input
+        <TextInput
           type="search"
-          className="mm-text"
+          size="small"
+          className="field-select ui-field mm-text"
           value={query}
           placeholder={placeholder}
           aria-label={placeholder}
           autoFocus
           onChange={(e) => setQuery(e.target.value)}
         />
-        {onClose && <button type="button" className="mini" onClick={onClose}>Close</button>}
+        {onClose && <Button size="small" className="ui-btn" onClick={onClose}>Close</Button>}
       </div>
       {note && <p className="mm-note">{note}</p>}
       {toggle && (
         <label className="mm-check mm-catalog-toggle">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={toggle.on}
             onChange={(e) => toggle.onChange(e.target.checked)}
           />
@@ -483,7 +496,7 @@ export function Fetching({ what = 'The list' }: { what?: string }) {
   return (
     <p className="mm-note" role="alert">
       {what} could not be fetched. Check your connection.{' '}
-      <button type="button" className="mini" onClick={tryAgain}>Try again</button>
+      <Button size="small" className="ui-btn" onClick={tryAgain}>Try again</Button>
     </p>
   );
 }
@@ -556,31 +569,34 @@ export function EntryList({
       {entries.map((e, i) => (
         <div className="mm-entry" key={e.id}>
           <div className="mm-entry-top">
-            <input
+            <TextInput
               type="text"
-              className="mm-text mm-entry-name"
+              size="small"
+              className="field-select ui-field mm-text mm-entry-name"
               value={e.name}
               placeholder={namePlaceholder}
               aria-label="Name"
               onChange={(ev) => patch(i, { name: ev.target.value })}
             />
-            <button
-              type="button" className="mini" title="Move up"
+            <IconButton
+              size="small" className="ui-btn" icon={ArrowUpIcon} aria-label="Move up"
               disabled={i === 0} onClick={() => move(i, -1)}
-            >↑</button>
-            <button
-              type="button" className="mini" title="Move down"
+            />
+            <IconButton
+              size="small" className="ui-btn" icon={ArrowDownIcon} aria-label="Move down"
               disabled={i === entries.length - 1} onClick={() => move(i, 1)}
-            >↓</button>
-            <button
-              type="button" className="mini danger" title="Delete"
+            />
+            <IconButton
+              size="small" className="ui-btn" icon={XIcon} aria-label="Delete"
               onClick={() => onReplace(entries.filter((_, j) => j !== i), `Deleted ${e.name.trim() || 'an entry'}.`)}
-            >×</button>
+            />
           </div>
           {(kinded || catalog) && (
             <div className="mm-entry-controls">
               {kinded && (
-                <select
+                <Select
+                  size="small"
+                  className="field-select"
                   value={kindOf(e)}
                   aria-label="Kind"
                   onChange={(ev) => patch(i, { kind: ev.target.value as ActionKind })}
@@ -588,24 +604,25 @@ export function EntryList({
                   {ACTION_KINDS.map((k) => (
                     <option key={k} value={k}>{ACTION_KIND_LABEL[k]}</option>
                   ))}
-                </select>
+                </Select>
               )}
               {catalog && (
-                <button
-                  type="button"
-                  className="mini"
+                <Button
+                  size="small"
+                  className="ui-btn"
                   aria-expanded={browsing === e.id}
                   onClick={() => setBrowsing(browsing === e.id ? null : e.id)}
                 >
                   {catalog.buttonLabel}
-                </button>
+                </Button>
               )}
               {kinded && (
               <>
               {/* Loads into THIS entry rather than making another one, so a
                   preset is a starting point for what you are writing. */}
-              <select
-                className="mm-preset-select"
+              <Select
+                size="small"
+                className="field-select"
                 value=""
                 aria-label="Load a preset into this action"
                 onChange={(ev) => {
@@ -621,7 +638,7 @@ export function EntryList({
                     ))}
                   </optgroup>
                 ))}
-              </select>
+              </Select>
               </>
               )}
               <BasisPick entry={e} sb={sb} onPick={onPick} />
@@ -642,7 +659,7 @@ export function EntryList({
             />
           )}
           <textarea
-            className="mm-textarea"
+            className="field mm-textarea"
             rows={3}
             value={e.text}
             placeholder={textPlaceholder}
@@ -654,14 +671,15 @@ export function EntryList({
           {!(kinded || catalog) && <BasisPick entry={e} sb={sb} onPick={onPick} />}
         </div>
       ))}
-      <button
-        type="button"
-        className="mini mm-add"
+      <Button
+        size="small"
+        className="ui-btn mm-add"
+        leadingVisual={PlusIcon}
         onClick={() => onChange([...entries,
           { id: newEntryId(), name: '', text: '', ...(kinded ? { kind: 'action' as ActionKind } : {}) }])}
       >
-        + {addLabel}
-      </button>
+        {addLabel}
+      </Button>
     </div>
   );
 }
@@ -685,7 +703,11 @@ export function MenuButton({ label, choices }: { label: string; choices: MenuCho
     const away = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (ref.current?.contains(document.activeElement)) ref.current.querySelector('button')?.focus();
+      setOpen(false);
+    };
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', key);
     return () => {
@@ -696,15 +718,16 @@ export function MenuButton({ label, choices }: { label: string; choices: MenuCho
 
   return (
     <div className="mm-menu" ref={ref}>
-      <button
-        type="button"
-        className="mini"
+      <Button
+        size="small"
+        className="ui-btn"
+        trailingVisual={TriangleDownIcon}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        {label} <span className="mm-menu-caret" aria-hidden="true">▾</span>
-      </button>
+        {label}
+      </Button>
       {open && (
         <div className="mm-menu-list" role="menu">
           {choices.map((c) => (

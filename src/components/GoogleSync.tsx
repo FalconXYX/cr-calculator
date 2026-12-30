@@ -2,7 +2,7 @@
 
    Deliberately quiet. Most people who open a challenge rating calculator want
    to rate a challenge, not to think about accounts, and the thing works
-   perfectly well without ever being pressed. So it is one 27-pixel button
+   perfectly well without ever being pressed. So it is one small button
    beside the theme switch, and it does not appear at all unless a client ID
    has been configured.
 
@@ -13,7 +13,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button, IconButton } from '@primer/react';
 import type { GoogleSync as Sync } from '../hooks/useGoogleSync.ts';
+import { preload } from '../lib/googleDrive.ts';
 import { placeNear } from './Popover.tsx';
 
 /** Google's mark, which their branding terms ask to be used unaltered. */
@@ -27,6 +29,8 @@ function GoogleMark({ size = 14 }: { size?: number }) {
     </svg>
   );
 }
+
+const SyncIcon = () => <GoogleMark size={16} />;
 
 /** "just now", or how long ago in the largest unit that is still honest. */
 function ago(at: number, now: number): string {
@@ -104,6 +108,9 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
     };
   }, [open]);
 
+  /* So the press that signs in can open Google's window at once: a browser blocks one that comes late. */
+  useEffect(() => { if (open) preload(); }, [open]);
+
   if (!sync.available) return null;
 
   const working = sync.phase === 'working';
@@ -117,20 +124,20 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
 
   return (
     <>
-      <button
+      <IconButton
         ref={button}
-        type="button"
-        className={`icon-btn gsync gsync-${state}${open ? ' open' : ''}`}
+        size="small"
+        icon={SyncIcon}
+        unsafeDisableTooltip
+        className={`gsync gsync-${state}${open ? ' open' : ''}`}
         aria-label={label}
         title={label}
         aria-expanded={open}
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
-      >
-        <GoogleMark />
-      </button>
+      />
 
       {open && createPortal(
-        <div className="gsync-panel" ref={panel} role="dialog" aria-label="Google sync" tabIndex={-1}>
+        <div className="app gsync-panel" ref={panel} role="dialog" aria-label="Google sync" tabIndex={-1}>
           {on || working ? (
             <>
               <div className="gsync-head">
@@ -161,12 +168,12 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
               </div>
               {sync.error && <div className="gsync-error" role="status">{sync.error}</div>}
               <div className="gsync-actions">
-                <button type="button" className="mini" disabled={working} onClick={sync.syncNow}>
+                <Button size="small" className="ui-btn-key" disabled={working} onClick={sync.syncNow}>
                   Sync now
-                </button>
-                <button type="button" className="mini danger" onClick={() => { sync.disconnect(); close(); }}>
+                </Button>
+                <Button size="small" className="ui-btn" onClick={() => { sync.disconnect(); close(); }}>
                   Sign out
-                </button>
+                </Button>
               </div>
             </>
           ) : (
@@ -179,10 +186,9 @@ export function GoogleSyncButton({ sync }: { sync: Sync }) {
                 your other devices too.
               </p>
               {sync.error && <div className="gsync-error" role="status">{sync.error}</div>}
-              <button type="button" className="gsync-signin" onClick={sync.connect}>
-                <GoogleMark size={17} />
+              <Button block leadingVisual={SyncIcon} onClick={sync.connect}>
                 Sign in with Google
-              </button>
+              </Button>
               <p className="gsync-fine">
                 Nothing you save is sent anywhere until you do. There is no
                 account here and no server of ours in the middle. To delete the

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { BaseStyles } from '@primer/react';
+import { ThemeProvider } from '@primer/react/next';
 import { compute, engineInput, tierById } from './lib/engine.ts';
 import type { CalcState, TierId } from './lib/types.ts';
 import {
@@ -133,7 +135,12 @@ export default function App() {
     writeStored(GUIDE_KEY, true);
   }, []);
 
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-color-mode', theme);
+    const paper = getComputedStyle(root).getPropertyValue('--chrome-bg').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paper);
+  }, [theme]);
   const switchTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setPicked(next);
@@ -287,81 +294,85 @@ export default function App() {
     [profiles]);
 
   return (
-    <PopoverProvider>
-      <div className={`app${refOpen ? ' ref-open' : ''}`}>
-        <div className="panel calc">
-          <TitleBar
-            tierId={state.tierId}
-            onTier={(id: TierId) => set('tierId', id)}
-            theme={theme}
-            onTheme={switchTheme}
-            onReset={reset}
-            onVibeCheck={() => replace(scored(statblock), 'calculator')}
-            profileNames={profileNames}
-            currentProfile={currentProfile}
-            onLoadProfile={loadProfile}
-            onSaveProfile={saveProfile}
-            onDeleteProfile={deleteProfile}
-            sync={sync}
-            onHelp={() => setGuideOpen(true)}
-          />
-          <BaselineStrip tier={tierById(state.tierId)} />
+    <ThemeProvider colorMode={theme} dayScheme="light" nightScheme="dark" contextOnly>
+      <BaseStyles className="app">
+        <PopoverProvider>
+          <div className={`page${refOpen ? ' ref-open' : ''}`}>
+            <div className="card calc">
+              <TitleBar
+                tierId={state.tierId}
+                onTier={(id: TierId) => set('tierId', id)}
+                theme={theme}
+                onTheme={switchTheme}
+                onReset={reset}
+                onVibeCheck={() => replace(scored(statblock), 'calculator')}
+                profileNames={profileNames}
+                currentProfile={currentProfile}
+                onLoadProfile={loadProfile}
+                onSaveProfile={saveProfile}
+                onDeleteProfile={deleteProfile}
+                sync={sync}
+                onHelp={() => setGuideOpen(true)}
+              />
+              <BaselineStrip tier={tierById(state.tierId)} />
 
-          <div className="panes">
-            <StatsPanel
-              state={state}
-              result={result}
-              set={set}
-              onSetDamage={setDamage}
-              onAddRound={addRound}
-              onRemoveRound={removeRound}
-            />
-            <TraitsPanel
-              traits={state.traits}
-              traitValues={state.traitValues}
-              tier={result.tier}
-              search={search}
-              showNoEffect={showNoEffect}
-              onSearch={setSearch}
-              onToggleTrait={toggleTrait}
-              onSetValue={setTraitValue}
-              onToggleNoEffect={() => setShowNoEffect((v) => !v)}
+              <div className="panes">
+                <StatsPanel
+                  state={state}
+                  result={result}
+                  set={set}
+                  onSetDamage={setDamage}
+                  onAddRound={addRound}
+                  onRemoveRound={removeRound}
+                />
+                <TraitsPanel
+                  traits={state.traits}
+                  traitValues={state.traitValues}
+                  tier={result.tier}
+                  search={search}
+                  showNoEffect={showNoEffect}
+                  onSearch={setSearch}
+                  onToggleTrait={toggleTrait}
+                  onSetValue={setTraitValue}
+                  onToggleNoEffect={() => setShowNoEffect((v) => !v)}
+                />
+              </div>
+
+              <OverallBar result={result} undo={standing} onPutBack={putBack} />
+            </div>
+
+            {vibeReport && (
+              <VibeReportPanel report={vibeReport} onDismiss={() => setVibeReport(null)} />
+            )}
+
+            <MonsterMaker
+              open={monsterOpen}
+              onToggle={() => setMonsterOpen((v) => !v)}
+            >
+              <MonsterMakerBody
+                sb={statblock}
+                onChange={setStatblock}
+                /* Scored on the way in, or the Challenge line would go on printing
+                   the last monster's rating. */
+                onLoad={(sb, name) => replace({ sb, ...scored(sb) }, 'load', `Loaded ${name}.`)}
+                onReplace={(sb, press, said) => replace({ sb }, press, said)}
+                onVibeCheck={() => replace(scored(statblock), 'check', 'Calculator filled in.')}
+                undo={standing}
+                onPutBack={putBack}
+                row={result.final.row}
+                synced={sync.phase === 'ready' || sync.phase === 'working'}
+              />
+            </MonsterMaker>
+
+            <ReferencePanel
+              open={refOpen}
+              onToggle={() => setRefOpen((v) => !v)}
+              currentCr={result.final.row.cr}
             />
           </div>
-
-          <OverallBar result={result} undo={standing} onPutBack={putBack} />
-        </div>
-
-        {vibeReport && (
-          <VibeReportPanel report={vibeReport} onDismiss={() => setVibeReport(null)} />
-        )}
-
-        <MonsterMaker
-          open={monsterOpen}
-          onToggle={() => setMonsterOpen((v) => !v)}
-        >
-          <MonsterMakerBody
-            sb={statblock}
-            onChange={setStatblock}
-            /* Scored on the way in, or the Challenge line would go on printing
-               the last monster's rating. */
-            onLoad={(sb, name) => replace({ sb, ...scored(sb) }, 'load', `Loaded ${name}.`)}
-            onReplace={(sb, press, said) => replace({ sb }, press, said)}
-            onVibeCheck={() => replace(scored(statblock), 'check', 'Calculator filled in.')}
-            undo={standing}
-            onPutBack={putBack}
-            row={result.final.row}
-            synced={sync.phase === 'ready' || sync.phase === 'working'}
-          />
-        </MonsterMaker>
-
-        <ReferencePanel
-          open={refOpen}
-          onToggle={() => setRefOpen((v) => !v)}
-          currentCr={result.final.row.cr}
-        />
-      </div>
-      <HowToUse open={guideOpen} onClose={closeGuide} />
-    </PopoverProvider>
+          <HowToUse open={guideOpen} onClose={closeGuide} />
+        </PopoverProvider>
+      </BaseStyles>
+    </ThemeProvider>
   );
 }

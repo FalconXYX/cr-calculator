@@ -1565,4 +1565,14 @@ const brute = parseStatBlock(['Brute', 'Large Giant, Chaotic Evil', 'Armor Class
 is('a Multiattack of melee attacks finds one written as MWA',
   vibeCheck(brute, blank).next.primary[0], 22);
 
+{
+  const named = (name: string, meta = 'Medium beast, unaligned') => parseStatBlock(
+    `${name}\n${meta}\nArmor Class 13 (studded leather (+1))\nHit Points 9\nLanguages Common, Primordial (Auran, Terran)`);
+  is('a name in another alphabet is a name', ['Дракон', '赤い竜'].map((n) => named(n).block.name).join(), 'Дракон,赤い竜');
+  const { block, report } = named('Bats', 'Large swarm of Tiny beasts, unaligned');
+  is('a language keeps its bracketed list', block.languages.join(' | '), 'Common | Primordial (Auran, Terran)');
+  is('and armor its inner brackets', block.acNote, 'studded leather (+1)');
+  is('a swarm says what it is kept as', report.unsure.filter((u) => /swarm/.test(u)).join(), 'The swarm is kept as Beast, its creature type');
+}
+
 done();

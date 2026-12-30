@@ -1,0 +1,311 @@
+/* The frame, the title bar, the baseline line, the one-screen layout and the shared parts. */
+
+:root {
+  --row-title: 44px;
+  --row-base: 24px;
+  --row-head: 32px;
+  --row-group: 24px;
+  --row-stat: 30px;
+  --row-trait: 26px;
+  --row-field: 26px;
+  --row-overall: 40px;
+  --row-section: 36px;
+}
+
+/* ── Frame ─────────────────────────────────────────────────────────── */
+
+/* Collapsed is the default, so the reference is a thin bar under the
+   calculator and the calculator gets the full width. It only claims a
+   column of its own once opened, and only if there is room for one. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--base-size-8);
+  align-items: start;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: var(--base-size-8);
+}
+
+.card,
+.panel {
+  background: var(--bgColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  /* clip, not hidden: `overflow: hidden` would make this the scroll container
+     for the sticky Overall CR bar and quietly stop it sticking. */
+  overflow: clip;
+}
+
+@media (min-width: 1081px) {
+  .page.ref-open { grid-template-columns: minmax(0, 1fr) 304px; }
+  .page.ref-open > .calc, .page.ref-open > .monster { grid-column: 1; }
+  .page.ref-open > .reference { grid-column: 2; grid-row: 1; position: sticky; top: var(--base-size-8); }
+}
+
+/* ── Panes and the one-screen layout ───────────────────────────────── */
+
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+.panes > section { min-width: 0; }
+.panes > section + section { border-left: var(--borderWidth-thin) solid var(--borderColor-default); }
+
+.trait-list {
+  max-height: clamp(300px, calc(100vh - 470px), 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* On desktop the calculator claims the whole window: the Monster Maker and
+   reference bars sit just below the fold and are scrolled to, rather than
+   taking a slice off the top of the one thing the page is for.
+
+   The panel is a column flexbox so the trait list absorbs whatever height is
+   left over, instead of a hand-tuned `100vh - n` that drifts every time the
+   chrome above it changes. */
+@media (min-width: 701px) {
+  .page > .calc {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 2 * var(--base-size-8));
+    /* A fixed height is what lets the trait list shrink to fit — under
+       `min-height` the list just grows to its content and pushes the panel
+       past the fold. The floor stops a very short window from squeezing the
+       stats column into nothing. */
+    min-height: 480px;
+  }
+  .page > .calc > :not(.panes) { flex: none; }
+  .page > .calc > .panes { flex: 1 1 auto; min-height: 0; }
+  /* Below the floor there is nothing left to give, so scroll rather than
+     clip: the card uses `overflow: clip`, which would swallow the overflow. */
+  .panes > .stats { overflow-y: auto; }
+  .panes > .traits { display: flex; flex-direction: column; min-height: 0; }
+  .trait-list { flex: 1 1 0; min-height: 0; max-height: none; }
+}
+
+@media (max-width: 700px) {
+  .panes { grid-template-columns: minmax(0, 1fr); }
+  .panes > section + section { border-left: 0; border-top: var(--borderWidth-thin) solid var(--borderColor-default); }
+  .trait-list { max-height: 46vh; }
+}
+
+/* ── Title bar ─────────────────────────────────────────────────────── */
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--base-size-4) var(--base-size-8);
+  min-height: var(--row-title);
+  padding: var(--base-size-4) var(--base-size-8);
+  background: var(--bgColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
+}
+.titlebar h1 {
+  font-size: var(--text-body-size-large);
+  font-weight: var(--base-text-weight-semibold);
+  white-space: nowrap;
+}
+.titlebar-left, .titlebar-right, .tb-group { display: flex; align-items: center; gap: var(--base-size-4); }
+.titlebar-right { flex-wrap: wrap; justify-content: flex-end; }
+/* Keeps each cluster together when the bar wraps on a narrow window. */
+.tb-group + .tb-group {
+  padding-left: var(--base-size-4);
+  border-left: var(--borderWidth-thin) solid var(--borderColor-default);
+}
+.titlebar label { font-size: var(--text-body-size-small); color: var(--fgColor-muted); white-space: nowrap; }
+#profileSelect { max-width: 130px; }
+
+/* The select already reads "CR 0-4", so the label can go before the bar has to wrap. */
+@media (max-width: 850px) {
+  .titlebar label { display: none; }
+}
+
+/* A dot rather than a word: signed in, working, or something went wrong. */
+.app .gsync, .app .gsync:hover:not(:disabled), .app .gsync:active:not(:disabled) {
+  position: relative;
+  background: var(--google-paper);
+}
+.app .gsync[aria-expanded="true"] { border-color: var(--borderColor-accent-emphasis); }
+.app .gsync:not(.gsync-idle)::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  right: -2px;
+  bottom: -2px;
+  width: var(--base-size-8);
+  height: var(--base-size-8);
+  border-radius: 50%;
+  border: var(--borderWidth-thin) solid var(--bgColor-muted);
+  background: var(--fgColor-muted);
+}
+.app .gsync.gsync-busy::before { background: var(--bgColor-accent-emphasis); }
+.app .gsync.gsync-bad::before { background: var(--data-2); }
+
+/* ── Baseline line ─────────────────────────────────────────────────── */
+
+.baseline {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-base);
+  padding: 0 var(--base-size-8);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  background: var(--bgColor-muted);
+  font-size: var(--text-body-size-small);
+  color: var(--fgColor-muted);
+}
+
+/* ── The charcoal bars ─────────────────────────────────────────────── */
+
+.app :is(.titlebar, .pane-head, .overall, .mm-toggle, .ref-toggle, .guide-head) { background: var(--chrome-bg); color: var(--fgColor-default); }
+.app :is(.mm-toggle, .ref-toggle):hover { background: var(--chrome-hover); }
+.app .stats .group-head { background: var(--chrome-group); color: var(--fgColor-default); }
+
+/* ── Shared parts ──────────────────────────────────────────────────── */
+
+.pane-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--base-size-8);
+  height: var(--row-head);
+  padding: 0 var(--base-size-8);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-4);
+  width: 100%;
+  min-height: var(--row-group);
+  padding: 0 var(--base-size-8);
+  border: 0;
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  background: var(--bgColor-muted);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
+  color: var(--fgColor-muted);
+  text-align: left;
+}
+button.group-head { cursor: pointer; }
+button.group-head:hover { color: var(--fgColor-default); }
+button.group-head:focus-visible { outline-offset: -2px; }
+
+.app .field {
+  height: var(--row-field);
+  padding: 0 var(--base-size-8);
+  border: var(--borderWidth-thin) solid var(--control-borderColor-rest);
+  border-radius: var(--borderRadius-medium);
+  background: var(--field-bg);
+  color: var(--fgColor-default);
+  font-family: var(--fontStack-sansSerif);
+  font-size: var(--text-body-size-medium);
+  font-variant-numeric: tabular-nums;
+}
+.app .field[type="number"] { text-align: center; }
+.app textarea.field { height: auto; padding-block: var(--base-size-4); }
+.app .field:focus-visible { outline: 2px solid var(--focus-outline-color); outline-offset: -1px; }
+/* On a Primer Select or TextInput. */
+.app .field-select { height: var(--row-field); min-height: var(--row-field); }
+
+.info-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--borderRadius-small);
+  background: transparent;
+  color: var(--fgColor-muted);
+  cursor: pointer;
+}
+.info-btn:hover, .info-btn.open { color: var(--fgColor-accent); }
+.info-btn.static { vertical-align: text-bottom; cursor: default; pointer-events: none; }
+
+@media (pointer: coarse) {
+  .app .field, .app .field-select select, .app .titlebar select { font-size: var(--text-body-size-large); }
+  /* Primer leaves a select at its text's height: the whole box takes the tap. */
+  .app .titlebar span:has(> select), .app .field-select:has(> select) { height: var(--control-medium-size); min-height: var(--control-medium-size); padding-block: 0; }
+  .app .titlebar select, .app .field-select > select { align-self: stretch; height: auto; margin-block: 0; }
+  .info-btn::after { content: ""; position: absolute; inset: -6px; }
+}
+
+/* Classes for a Primer Button or IconButton. .ui-btn is the small one of every page: neutral and bordered at rest.
+   .ui-btn-key is outlined in blue; with both, a sort or filter is in use. Each is filled under the pointer, on a press
+   and while its pop-up is open. Disabled keeps Primer's grey. */
+.ui-btn,
+.ui-btn-key {
+  --button-default-bgColor-hover: var(--button-default-bgColor-rest);
+  --button-default-borderColor-hover: var(--button-default-borderColor-rest);
+  --button-default-bgColor-active: var(--button-default-bgColor-rest);
+  --button-default-borderColor-active: var(--button-default-borderColor-rest);
+}
+
+.ui-btn-key {
+  --button-default-fgColor-rest: var(--fgColor-accent);
+  --button-default-bgColor-rest: var(--bgColor-default);
+  --button-default-borderColor-rest: var(--fgColor-accent);
+}
+
+:is(.ui-btn, .ui-btn-key):is(:active, [aria-expanded="true"]) {
+  --button-default-fgColor-rest: var(--fgColor-onEmphasis);
+  --button-default-bgColor-rest: var(--bgColor-accent-emphasis);
+  --button-default-borderColor-rest: var(--bgColor-accent-emphasis);
+  --buttonCounter-default-bgColor-rest: var(--buttonCounter-primary-bgColor-rest);
+}
+
+/* on a phone, small buttons are 28 px to the eye and 44 to the finger */
+@media (pointer: coarse) {
+  .app :is([data-component="Button"], [data-component="IconButton"], [data-component="LinkButton"]):is([data-size="small"]) {
+    position: relative;
+  }
+
+  .app :is([data-component="Button"], [data-component="IconButton"], [data-component="LinkButton"]):is([data-size="small"])::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--control-small-size) - var(--control-minTarget-coarse)) / 2 - var(--borderWidth-thin)) 0;
+  }
+}
+
+/* a finger leaves no fill behind */
+@media (hover: hover) {
+  :is(.ui-btn, .ui-btn-key):hover {
+    --button-default-fgColor-rest: var(--fgColor-onEmphasis);
+    --button-default-bgColor-rest: var(--bgColor-accent-emphasis);
+    --button-default-borderColor-rest: var(--bgColor-accent-emphasis);
+    --buttonCounter-default-bgColor-rest: var(--buttonCounter-primary-bgColor-rest);
+  }
+}
+
+:is(.ui-btn, .ui-btn-key) :is([data-component="leadingVisual"], [data-component="trailingVisual"], [data-component="ButtonCounter"]) {
+  color: inherit;
+}
+
+/* a small icon alone is in ink, like the words it stands for; a large one (▶) turns from grey only when filled */
+.ui-btn[data-component="IconButton"]:not(:disabled):is([data-size="small"], :hover, :active, [aria-expanded="true"]) {
+  color: var(--button-default-fgColor-rest);
+}
+
+/* Primer's ring sits on the border, the same hue as a filled one: this one sits outside it. (0,2,1) beats
+   Primer's (0,2,0) in any load order. */
+:is(button, a):is(.ui-btn, .ui-btn-key):focus-visible {
+  outline-offset: 2px;
+}
+
+/* A word without a border says by its colour that it can be pressed. */
+.app :is([data-component="Button"], [data-component="LinkButton"])[data-variant="invisible"] {
+  --button-default-fgColor-rest: var(--fgColor-accent);
+  --button-invisible-iconColor-rest: var(--fgColor-accent);
+  --button-invisible-iconColor-hover: var(--fgColor-accent);
+}

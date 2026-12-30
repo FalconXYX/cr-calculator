@@ -1,0 +1,242 @@
+/* Vibe Check report, CR Reference, pop-up, guide and Google sync. */
+
+/* ── Vibe check report ─────────────────────────────────────────────── */
+
+.vibe-sub {
+  margin-left: var(--base-size-4);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-normal);
+  color: var(--fgColor-muted);
+}
+
+@media (max-width: 460px) {
+  .vibe-head { height: auto; padding-block: var(--base-size-4); }
+  .vibe-sub { display: block; margin: 0; }
+}
+
+/* One column per section that has anything in it. */
+.vibe-body { display: grid; }
+.vibe-col { padding: var(--base-size-12) var(--base-size-16); }
+.vibe-col + .vibe-col { border-top: var(--borderWidth-thin) solid var(--borderColor-muted); }
+@media (min-width: 861px) {
+  .vibe-body { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .vibe-col + .vibe-col { border-top: 0; border-left: var(--borderWidth-thin) solid var(--borderColor-muted); }
+}
+
+.vibe-col-head {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-8);
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+}
+.vibe-col.warn .vibe-col-head::before {
+  content: "";
+  flex: none;
+  width: var(--base-size-8);
+  height: var(--base-size-8);
+  border-radius: 50%;
+  background: var(--data-2);
+}
+.vibe-col-note {
+  margin: var(--base-size-4) 0 var(--base-size-8);
+  font-size: var(--text-body-size-small);
+  color: var(--fgColor-muted);
+}
+.vibe-col ul { margin: 0; padding-left: var(--base-size-16); }
+.vibe-col li + li { margin-top: var(--base-size-4); }
+.vibe-col b { font-weight: var(--base-text-weight-semibold); }
+
+/* ── CR reference ──────────────────────────────────────────────────── */
+
+.ref-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-8);
+  width: 100%;
+  height: var(--row-section);
+  padding: 0 var(--base-size-8);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+.ref-toggle:hover { background: var(--bgColor-muted); }
+.ref-toggle:focus-visible { outline-offset: -2px; }
+
+.ref-scroll {
+  max-height: 340px;
+  overflow-y: auto;
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
+}
+.ref-scroll[hidden] { display: none; }
+@media (min-width: 1081px) {
+  .page.ref-open .ref-scroll {
+    max-height: calc(100vh - 2 * var(--base-size-8) - var(--row-section) - 2 * var(--borderWidth-thin));
+  }
+}
+
+/* Columns size to their figures, and the figures are proportional: tabular ones
+   do not fit 304 px beside a scrollbar. */
+.ref { width: 100%; border-collapse: collapse; font-size: var(--text-body-size-small); line-height: var(--base-size-20); }
+.ref th, .ref td { padding: 0 var(--base-size-2); text-align: right; white-space: nowrap; }
+.ref :is(th, td):first-child { padding-left: var(--base-size-4); text-align: left; }
+.ref :is(th, td):last-child { padding-right: var(--base-size-4); }
+.ref th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bgColor-muted);
+  box-shadow: inset 0 calc(-1 * var(--borderWidth-thin)) var(--borderColor-default);
+  font-weight: var(--base-text-weight-semibold);
+  color: var(--fgColor-muted);
+}
+.ref td:first-child { font-weight: var(--base-text-weight-semibold); color: var(--cr); }
+.ref tbody tr:nth-child(even) { background: var(--bgColor-muted); }
+.ref tbody tr.is-current { background: var(--data-2); color: var(--data-on-yellow); font-weight: var(--base-text-weight-semibold); }
+.ref tbody tr.is-current td:first-child { color: inherit; }
+
+/* ── Trait pop-up ──────────────────────────────────────────────────── */
+
+.popover {
+  position: fixed;
+  z-index: 60;
+  width: min(300px, calc(100vw - 20px));
+  /* A long trait on a phone held sideways scrolls, rather than running off the
+     screen. The margin is the one placeNear keeps. */
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--overlay-bgColor);
+  box-shadow: var(--shadow-floating-small);
+}
+.pop-title { font-weight: var(--base-text-weight-semibold); }
+.pop-example { font-size: var(--text-body-size-small); color: var(--fgColor-muted); }
+.pop-desc { margin-top: var(--base-size-4); }
+.pop-effect {
+  margin-top: var(--base-size-8);
+  padding-top: var(--base-size-8);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+.pop-effect b {
+  display: block;
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
+  color: var(--fgColor-muted);
+}
+.pop-gate {
+  margin-top: var(--base-size-8);
+  padding: var(--base-size-4) var(--base-size-8);
+  border-radius: var(--borderRadius-small);
+  background: var(--data-2);
+  color: var(--data-on-yellow);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+/* ── Google sync ───────────────────────────────────────────────────── */
+
+/* Portalled to the body, so the calculator's `overflow: clip` cannot slice
+   it off. Positioned from script, like the trait popover. */
+.gsync-panel {
+  position: fixed;
+  z-index: 70;
+  width: min(312px, calc(100vw - 20px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--overlay-bgColor);
+  color: var(--fgColor-default);
+  box-shadow: var(--shadow-floating-small);
+}
+.gsync-title { margin-bottom: var(--base-size-4); font-weight: var(--base-text-weight-semibold); }
+.gsync-head { display: flex; align-items: center; gap: var(--base-size-8); margin-bottom: var(--base-size-8); }
+.gsync-head svg { flex: none; }
+.gsync-who { display: flex; flex-direction: column; min-width: 0; }
+.gsync-who b { font-weight: var(--base-text-weight-semibold); }
+.gsync-who span {
+  overflow: hidden;
+  font-size: var(--text-body-size-small);
+  color: var(--fgColor-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gsync-note { margin: 0 0 var(--base-size-12); color: var(--fgColor-muted); }
+.gsync-state {
+  padding-top: var(--base-size-8);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+  font-size: var(--text-body-size-small);
+  color: var(--fgColor-muted);
+}
+.gsync-error {
+  margin: var(--base-size-8) 0;
+  padding: var(--base-size-4) var(--base-size-8);
+  border-radius: var(--borderRadius-small);
+  background: var(--data-2);
+  color: var(--data-on-yellow);
+  font-size: var(--text-body-size-small);
+}
+.gsync-actions { display: flex; gap: var(--base-size-8); margin-top: var(--base-size-12); }
+.gsync-fine { margin-top: var(--base-size-8); font-size: var(--text-body-size-small); color: var(--fgColor-muted); }
+
+/* ── The guide ─────────────────────────────────────────────────────── */
+
+/* Opened as a modal <dialog>, so it sits in the top layer above everything.
+   Never wider than the window, and its body scrolls rather than the page. */
+.guide {
+  width: min(600px, calc(100vw - 24px));
+  max-height: min(86vh, 900px);
+  padding: 0;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--overlay-bgColor);
+  color: var(--fgColor-default);
+  box-shadow: var(--shadow-floating-small);
+}
+.guide[open] { display: flex; flex-direction: column; }
+.guide::backdrop { background: var(--overlay-backdrop-bgColor); }
+.guide-head {
+  padding: var(--base-size-12) var(--base-size-16);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
+}
+.guide-head h2 { font: var(--text-title-shorthand-small); }
+.guide-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--base-size-16); }
+/* Focused on opening so the keys scroll it; a full ring round the whole text
+   would look like an error, so the edge is marked quietly instead. */
+.guide-body:focus { outline: none; }
+.guide-body:focus-visible { box-shadow: inset 0 0 0 2px var(--bgColor-accent-muted); }
+/* The page behind stays put while the guide is open. Hiding the overflow also
+   takes away the page's scrollbar, so where that bar takes up room its width is
+   kept as padding, measured as the guide opens, and the page doesn't jump. */
+html:has(dialog.guide[open]) { overflow: hidden; padding-right: var(--guide-scrollbar, 0px); }
+.guide-body p { margin: 0 0 var(--base-size-8); }
+.guide-steps { margin: var(--base-size-16) 0 0; padding-left: var(--base-size-24); }
+.guide-steps > li { margin-bottom: var(--base-size-16); padding-left: var(--base-size-4); }
+.guide-steps > li::marker { font-weight: var(--base-text-weight-semibold); color: var(--fgColor-muted); }
+.guide-steps h3 {
+  margin-bottom: var(--base-size-4);
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+}
+.guide-steps ul { margin: 0 0 var(--base-size-8); padding-left: var(--base-size-20); }
+.guide-steps ul li { margin-bottom: var(--base-size-4); }
+.guide-body .guide-tip {
+  margin: 0;
+  padding: var(--base-size-8) var(--base-size-12);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-muted);
+}
+.guide-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--base-size-12) var(--base-size-16);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
+}
+.app .guide-ok { min-width: 88px; }

@@ -17,7 +17,7 @@ Date.now = () => ++now;
 
 const {
   digest, emptySnapshot, giveIds, idsByName, land, LAST_KEY, lastRenamed, localSnapshot, merge,
-  dropProfile, putProfile, reviveSnapshot, savedProfiles, toFile, unsent,
+  dropProfile, lastSync, putProfile, reviveSnapshot, savedProfiles, syncOnce, toFile, unsent,
 } = await import('../src/lib/sync.ts');
 const { writeStored } = await import('../src/hooks/usePersistentState.ts');
 const { forgetMonster, saveMonster, savedMonsters } = await import('../src/lib/library.ts');
@@ -339,6 +339,32 @@ console.log('\n--- talking to Drive ---');
   is('signed out, it waits for a click again', await outcome(), 'waits');
   await outcome(true);
   is('and renewing names the account it was', hints.at(-1), 'dm@example.com');
+}
+
+console.log('\n--- one sync, from the upload to the shelves ---');
+{
+  const landing = { current: false };
+  const swap = (during: () => void) => async () => {
+    const sent = localSnapshot();
+    during();
+    return { ...sent, monsters: [...sent.monsters, monster('#far', 'From Far Away', T)] };
+  };
+  const has = (name: string): boolean => savedMonsters().some((m) => m.name === name);
+  writeStored(LAST_KEY, T);
+  is('signed out during the upload', await syncOnce(swap(() => {}), () => true, landing), 'stale');
+  is('- nothing lands and it does not count as a sync', `${has('From Far Away')} ${lastSync()}`, `false ${T}`);
+
+  is('an edit during the upload asks for another',
+    await syncOnce(swap(() => hp('Edited Meanwhile', 5)), () => false, landing), 'again');
+  is('- and is kept beside what came back', has('Edited Meanwhile') && has('From Far Away'), true);
+  is('the next one has nothing left to send', await syncOnce(async () => localSnapshot(), () => false, landing), 'done');
+
+  const before = lastSync();
+  const write = store.set;
+  store.set = () => { throw new Error('full'); };
+  const failed = await syncOnce(swap(() => {}), () => false, landing).then(() => 'landed', () => 'failed');
+  store.set = write;
+  is('a full browser is an error, not a sync', `${failed} ${lastSync() === before} ${landing.current}`, 'failed true false');
 }
 
 done();

@@ -21,14 +21,14 @@ export function StatsPanel({
 
   return (
     <section className="stats">
-      <div className="colhead">Creature Stats</div>
+      <div className="pane-head">Creature stats</div>
 
-      <div className="sechead">Defensive Ability</div>
+      <div className="group-head">Defensive ability</div>
 
       <Row>
         <div className="cell">
           <label htmlFor="ac">Actual AC</label>
-          <NumberField id="ac" value={state.ac} min={1} max={40}
+          <NumberField id="ac" className="field" value={state.ac} min={1} max={40}
             onCommit={(n) => set('ac', n)} />
         </div>
         <OutCell label="Effective AC" value={eff.ac} />
@@ -36,7 +36,7 @@ export function StatsPanel({
       <Row>
         <div className="cell">
           <label htmlFor="hp">Actual HP</label>
-          <NumberField id="hp" value={state.hp} min={1} max={2000}
+          <NumberField id="hp" className="field" value={state.hp} min={1} max={2000}
             onCommit={(n) => set('hp', n)} />
         </div>
         <OutCell label="Effective HP" value={eff.hp} />
@@ -49,15 +49,15 @@ export function StatsPanel({
         <OutCell label="Defensive CR" value={def.row.cr} wide result />
       </Row>
 
-      <div className="sechead">Offensive Ability</div>
+      <div className="group-head">Offensive ability</div>
 
       <Row>
         <div className="cell">
-          <label htmlFor="attackBonus">Actual Attack Bonus</label>
-          <NumberField id="attackBonus" value={state.attackBonus} min={-5} max={30}
+          <label htmlFor="attackBonus">Actual attack bonus</label>
+          <NumberField id="attackBonus" className="field" value={state.attackBonus} min={-5} max={30}
             onCommit={(n) => set('attackBonus', n)} />
         </div>
-        <OutCell label="Effective Attack Bonus" value={signed(eff.attack)} />
+        <OutCell label="Effective attack bonus" value={signed(eff.attack)} />
       </Row>
 
       <DamageTable
@@ -73,30 +73,30 @@ export function StatsPanel({
         <div className="cell">
           <label htmlFor="extraDamage">Off-turn damage / round</label>
           <InfoButton content={HELP.extra!} label="What counts as off-turn damage?" />
-          <NumberField id="extraDamage" value={state.extraDamage} min={0} max={1000}
+          <NumberField id="extraDamage" className="field" value={state.extraDamage} min={0} max={1000}
             onCommit={(n) => set('extraDamage', n)} />
         </div>
-        <OutCell label="Effective Damage / Round" value={eff.damage} />
+        <OutCell label="Effective damage / round" value={eff.damage} />
       </Row>
 
       <Row>
         <div className="cell">
-          <label htmlFor="saveDC">Actual Save DC</label>
-          <NumberField id="saveDC" value={state.saveDC} min={1} max={40}
+          <label htmlFor="saveDC">Actual save DC</label>
+          <NumberField id="saveDC" className="field" value={state.saveDC} min={1} max={40}
             onCommit={(n) => set('saveDC', n)} />
         </div>
-        <OutCell label="Effective Save DC" value={eff.saveDC} />
+        <OutCell label="Effective save DC" value={eff.saveDC} />
       </Row>
       <Row>
-        <OutCell label="Offensive CR by Dmg/Round" value={off.dmgRow.cr} wide />
+        <OutCell label="Offensive CR by dmg/round" value={off.dmgRow.cr} wide />
       </Row>
       <Row>
-        <OutCell label="Expected Attack for Dmg CR" value={signed(off.expectedAtk)} adjust={off.atkShift} />
-        <OutCell label="Offensive CR by Attack" value={off.byAttackRow.cr} dimmed={!usingAttack} />
+        <OutCell label="Expected attack for dmg CR" value={signed(off.expectedAtk)} adjust={off.atkShift} />
+        <OutCell label="Offensive CR by attack" value={off.byAttackRow.cr} dimmed={!usingAttack} />
       </Row>
       <Row>
-        <OutCell label="Exp. Save DC for Dmg CR" value={off.expectedDC} adjust={off.dcShift} />
-        <OutCell label="Offensive CR by Save DC" value={off.bySaveRow.cr} dimmed={usingAttack} />
+        <OutCell label="Exp. save DC for dmg CR" value={off.expectedDC} adjust={off.dcShift} />
+        <OutCell label="Offensive CR by save DC" value={off.bySaveRow.cr} dimmed={usingAttack} />
       </Row>
       <Row>
         <OutCell label="Offensive CR" value={off.row.cr} wide result />

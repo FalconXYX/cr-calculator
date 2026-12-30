@@ -491,8 +491,7 @@ export function speedText(s: Speeds): string {
   return parts.join(', ');
 }
 
-/** "darkvision 60 ft., passive Perception 12" */
-export function sensesText(s: Senses, passive: number): string {
+export function senseParts(s: Senses): string[] {
   const parts: string[] = [];
   if (s.blindsight) {
     parts.push(`Blindsight ${s.blindsight} ft.${s.blindBeyond ? ' (blind beyond this radius)' : ''}`);
@@ -500,9 +499,12 @@ export function sensesText(s: Senses, passive: number): string {
   if (s.darkvision) parts.push(`Darkvision ${s.darkvision} ft.`);
   if (s.tremorsense) parts.push(`Tremorsense ${s.tremorsense} ft.`);
   if (s.truesight) parts.push(`Truesight ${s.truesight} ft.`);
-  parts.push(`passive Perception ${passive}`);
-  return parts.join(', ');
+  return parts;
 }
+
+/** "Darkvision 60 ft., passive Perception 12" */
+export const sensesText = (s: Senses, passive: number): string =>
+  [...senseParts(s), `passive Perception ${passive}`].join(', ');
 
 export function languagesText(langs: string[], telepathy: number): string {
   const parts = [...langs];

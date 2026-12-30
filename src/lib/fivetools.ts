@@ -8,7 +8,7 @@
    through the reader to check that what comes back is what went in. */
 
 import {
-  ABILITIES, CONDITIONS, DAMAGE_TYPES, PROFICIENCY_MULTIPLIER, SKILLS, hitDice, kindOf, sign, slug,
+  ABILITIES, CONDITIONS, DAMAGE_TYPES, PROFICIENCY_MULTIPLIER, SKILLS, hitDice, kindOf, senseParts, sign, slug,
 } from './statblock.ts';
 import type { Derived, Entry, SizeId, StatBlock } from './statblock.ts';
 
@@ -137,17 +137,6 @@ function speedOf(sb: StatBlock): Record<string, unknown> {
   return out;
 }
 
-function sensesOf(sb: StatBlock): string[] {
-  const out: string[] = [];
-  if (sb.senses.blindsight) {
-    out.push(`Blindsight ${sb.senses.blindsight} ft.${sb.senses.blindBeyond ? ' (blind beyond this radius)' : ''}`);
-  }
-  if (sb.senses.darkvision) out.push(`Darkvision ${sb.senses.darkvision} ft.`);
-  if (sb.senses.tremorsense) out.push(`Tremorsense ${sb.senses.tremorsense} ft.`);
-  if (sb.senses.truesight) out.push(`Truesight ${sb.senses.truesight} ft.`);
-  return out;
-}
-
 function languagesOf(sb: StatBlock): string[] {
   if (!sb.telepathy) return [...sb.languages];
   /* Telepathy hangs off the end of the last language behind a semicolon,
@@ -230,7 +219,7 @@ export function toFiveToolsMonster(
   if (sb.resistances.length) out['resist'] = defencesOf(sb.resistances);
   if (sb.damageImmunities.length) out['immune'] = defencesOf(sb.damageImmunities);
   if (sb.conditionImmunities.length) out['conditionImmune'] = defencesOf(sb.conditionImmunities);
-  const senses = sensesOf(sb);
+  const senses = senseParts(sb.senses);
   if (senses.length) out['senses'] = senses;
   const languages = languagesOf(sb);
   if (languages.length) out['languages'] = languages;

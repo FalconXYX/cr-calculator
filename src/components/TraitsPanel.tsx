@@ -1,3 +1,5 @@
+import { ChevronDownIcon, ChevronRightIcon, InfoIcon, SearchIcon } from '@primer/octicons-react';
+import { Checkbox, CounterLabel, TextInput } from '@primer/react';
 import { useEffect, useMemo, useState } from 'react';
 import { NumberField } from './Fields.tsx';
 import { InfoButton } from './Popover.tsx';
@@ -78,8 +80,7 @@ function TraitRow({
   return (
     <div className={cls.join(' ')}>
       <label className="trait-main">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={checked}
           onChange={(e) => onToggle(e.target.checked)}
         />
@@ -87,6 +88,7 @@ function TraitRow({
       </label>
       {trait.value && (
         <NumberField
+          className="field"
           value={value}
           min={trait.value.min}
           max={trait.value.max}
@@ -153,13 +155,17 @@ export function TraitsPanel({
 
   return (
     <section className="traits">
-      <div className="colhead">
-        Creature Traits &amp; Abilities
-        <span className={`pill${count > 0 ? ' on' : ''}`}>{count}</span>
+      <div className="pane-head">
+        Creature traits and abilities
+        <CounterLabel className={count > 0 ? 'on' : undefined}>{count}</CounterLabel>
       </div>
       <div className="searchbar">
-        <input
+        <TextInput
           type="search"
+          size="small"
+          block
+          className="field-select ui-field"
+          leadingVisual={SearchIcon}
           placeholder="Search traits…"
           aria-label="Search traits"
           value={search}
@@ -167,14 +173,14 @@ export function TraitsPanel({
         />
       </div>
       <p className="tip">
-        Hover or tap <span className="info-btn static" role="img" aria-label="info button">i</span> for what a
-        trait does and how it changes the CR.
+        Hover or tap <span className="info-btn static" role="img" aria-label="info button"><InfoIcon /></span> for what a
+        trait does to the CR.
       </p>
 
       <div className="trait-list">
         {matches.stats.map(renderTrait)}
         {matches.stats.length > 0 && matches.scoring.length > 0 && (
-          <div className="grouphead">Traits</div>
+          <div className="group-head">Traits</div>
         )}
         {matches.scoring.map(renderTrait)}
 
@@ -182,12 +188,13 @@ export function TraitsPanel({
           <>
             <button
               type="button"
-              className="grouphead grouptoggle"
+              className="group-head"
               aria-expanded={noEffectOpen}
               aria-controls="noEffectGroup"
               onClick={onToggleNoEffect}
             >
-              {noEffectOpen ? '▾ ' : '▸ '}No effect on CR ({matches.none.length + 1})
+              {noEffectOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
+              No effect on CR ({matches.none.length + 1})
             </button>
             <div className="noeffect-group" id="noEffectGroup" hidden={!noEffectOpen}>
               <div className="trait readonly">
@@ -224,12 +231,13 @@ export function TraitsPanel({
             never loaded at all. */}
         <button
           type="button"
-          className="grouphead grouptoggle"
+          className="group-head"
           aria-expanded={manualOpen}
           aria-controls="manualGroup"
           onClick={() => setShowManual((v) => !v)}
         >
-          {manualOpen ? '▾ ' : '▸ '}Other traits
+          {manualOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
+          Other traits
           {manualTraits.length > 0 && ` (${matches.manual.length})`}
         </button>
         <div className="noeffect-group" id="manualGroup" hidden={!manualOpen}>

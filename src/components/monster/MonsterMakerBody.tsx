@@ -8,6 +8,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { MouseEvent } from "react";
+import { Button } from "@primer/react";
 import {
   ABILITIES,
   ABILITY_LABEL,
@@ -67,6 +68,7 @@ import type { ParseReport } from "../../lib/parseStatBlock.ts";
 import { imageFrom, readImage, warmUp } from "../../lib/ocr.ts";
 import { needsHelp, readerUrl, readWithAi, spentToday } from "../../lib/aiParse.ts";
 import type { Outcome } from "../../lib/aiParse.ts";
+import { AI_MAX_INPUT } from "../../lib/aiSchema.ts";
 import {
   LIBRARY_KEY,
   forgetMonster,
@@ -299,6 +301,11 @@ export function MonsterMakerBody({
       })
       .finally(() => { if (current()) setReading(null); });
   }, [arrive]);
+  /* Text put in the box, or taken out of it, is newer than a picture still being read. */
+  const dropRead = useCallback(() => {
+    pictureRun.current++;
+    setReading(null);
+  }, []);
   /* Straight off the clipboard, without the detour through the box.
      Pasting into a textarea to get at what you already copied is a step that
      only makes sense once you know the box is there, and the picture case is
@@ -324,14 +331,14 @@ export function MonsterMakerBody({
       const text = (await (await find("text/plain"))?.text()) ?? "";
       const image = await find("image/");
       if (image && !looksLikeStatBlock(text)) readPicture(image);
-      else if (text.trim()) arrive(text);
+      else if (text.trim()) { dropRead(); arrive(text); }
       else setReadFailed("There is nothing on the clipboard to read.");
     } catch {
       setReadFailed(
         "This browser will not let the page read your clipboard. Paste into the box above instead.",
       );
     }
-  }, [readPicture, arrive]);
+  }, [readPicture, arrive, dropRead]);
 
   /* The built-in reader, at once and on every keystroke. */
   const raw = useMemo(
@@ -688,7 +695,7 @@ export function MonsterMakerBody({
             {undo.said} <PutBack undo={undo} onPutBack={onPutBack} />
           </p>
         )}
-        <Section {...sec("paste", "Paste a Stat Block")}>
+        <Section {...sec("paste", "Paste a stat block")}>
           <p className="mm-note">
             From Homebrewery, D&amp;D Beyond, a document, a screenshot —
             anywhere. Copy it and press <b>Paste stat block</b>, or use the box
@@ -696,12 +703,13 @@ export function MonsterMakerBody({
             above.
           </p>
           <textarea
-            className="mm-textarea"
+            className="field mm-textarea"
             rows={5}
             value={pasted}
             placeholder="Paste a stat block here, or drop a screenshot of one…"
             aria-label="Stat block text"
             onChange={(e) => {
+              dropRead();
               /* Whole only when nothing typed survives it: a paste over the
                  entire box, or a drop into an empty one. A word pasted into a
                  hand-typed block is still typing. */
@@ -741,14 +749,13 @@ export function MonsterMakerBody({
             }}
           />
           <div className="mm-tools">
-            <button
-              type="button"
-              className="mini"
+            <Button
+              size="small" className="ui-btn"
               onClick={() => void pasteFromClipboard()}
             >
               Paste stat block
-            </button>
-            <label className="mini mm-pick" onPointerDown={warmUp}>
+            </Button>
+            <Button as="label" size="small" className="ui-btn mm-pick" onPointerDown={warmUp}>
               Upload stat block image
               <input
                 type="file"
@@ -758,7 +765,7 @@ export function MonsterMakerBody({
                   e.target.value = "";
                 }}
               />
-            </label>
+            </Button>
             {reading !== null && (
               <Progress value={reading} label="Reading the picture" />
             )}
@@ -787,41 +794,38 @@ export function MonsterMakerBody({
                   used up; they come back at midnight UTC.
                 </p>
               )}
-              <button
-                type="button"
-                className="mini"
-                onClick={() => onLoad(parsed.block, parsed.block.name || "Monster")}
-              >
-                Use {parsed.block.name || "it"}
-              </button>{" "}
-              <button
-                type="button"
-                className="mini"
-                onClick={() => setPasted("")}
-              >
-                Clear
-              </button>
-              {(outcome?.via === "skipped" || outcome?.via === "failed") && !spentToday() && (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    className="mini"
-                    title="Typed text, and blocks the built-in reader is confident about, are not sent on their own. Send it if something above is wrong."
-                    onClick={() => {
-                      setAi(null);
-                      setForced({ text: pasted });
-                    }}
-                  >
-                    Try the AI reader
-                  </button>
-                </>
-              )}
+              <div className="mm-tools">
+                <Button
+                  size="small" className="ui-btn" labelWrap
+                  onClick={() => onLoad(parsed.block, parsed.block.name || "Monster")}
+                >
+                  Use {parsed.block.name || "it"}
+                </Button>
+                <Button
+                  size="small" className="ui-btn"
+                  onClick={() => { dropRead(); setPasted(""); }}
+                >
+                  Clear
+                </Button>
+                {(outcome?.via === "skipped" || outcome?.via === "failed") && !spentToday() &&
+                  pasted.length <= AI_MAX_INPUT && (
+                    <Button
+                      size="small" className="ui-btn"
+                      title="Typed text, and blocks the built-in reader is confident about, are not sent on their own. Send it if something above is wrong."
+                      onClick={() => {
+                        setAi(null);
+                        setForced({ text: pasted });
+                      }}
+                    >
+                      Try the AI reader
+                    </Button>
+                )}
+              </div>
             </>
           )}
         </Section>
 
-        <Section {...sec("template", "Start From a Monster")}>
+        <Section {...sec("template", "Start from a monster")}>
           <p className="mm-note">
             Loading a creature replaces what is in the editor, so this is
             somewhere to start rather than somewhere to look things up.
@@ -854,7 +858,7 @@ export function MonsterMakerBody({
           />
         </Section>
 
-        <Section {...sec("saved", "Saved Monsters", library.length)}>
+        <Section {...sec("saved", "Saved monsters", library.length)}>
           <p className="mm-note">
             {synced
               ? "Kept in this browser, and copied to your Google Drive and other devices each time it syncs."
@@ -862,22 +866,21 @@ export function MonsterMakerBody({
             Saving under a name that is already here replaces it, so a second
             pass at the same creature does not leave two of them on the shelf.
           </p>
-          <button type="button" className="mini mm-add" onClick={keep}>
+          <Button size="small" className="ui-btn mm-add" labelWrap onClick={keep}>
             {isKept ? "Saved" : already ? "Replace" : "Save"} {savedAs}
-          </button>
+          </Button>
           {kept?.sb === sb && !kept.stored && (
             <p className="mm-note" role="alert">{NOT_STORED}</p>
           )}
           {lastForgotten && (
             <p className="mm-note" role="status">
               Forgotten.{" "}
-              <button
-                type="button"
-                className="mini"
+              <Button
+                size="small" className="ui-btn" labelWrap
                 onClick={() => unforget(lastForgotten)}
               >
                 Put back {lastForgotten.name}
-              </button>
+              </Button>
             </p>
           )}
           {library.length > 0 && (
@@ -892,13 +895,12 @@ export function MonsterMakerBody({
                   >
                     {m.name}
                   </button>
-                  <button
-                    type="button"
-                    className="mini danger"
+                  <Button
+                    size="small" className="ui-btn"
                     onClick={() => forget(m)}
                   >
                     Forget
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -916,9 +918,9 @@ export function MonsterMakerBody({
             <p className="mm-note">
               The traits and actions call it <b>the {renamable.noun}</b>,{" "}
               {renamable.count} time{renamable.count === 1 ? "" : "s"}.{" "}
-              <button type="button" className="mini" onClick={applyRename}>
+              <Button size="small" className="ui-btn" labelWrap onClick={applyRename}>
                 Call it the {renamable.wanted}
-              </button>
+              </Button>
             </p>
           )}
           <SelectField
@@ -943,7 +945,7 @@ export function MonsterMakerBody({
 
         <Section {...sec("armor", "Armor")}>
           <NumField
-            label="Armor Class"
+            label="Armor class"
             value={sb.acValue}
             min={0}
             max={40}
@@ -957,9 +959,9 @@ export function MonsterMakerBody({
           />
         </Section>
 
-        <Section {...sec("hp", "Hit Points")}>
+        <Section {...sec("hp", "Hit points")}>
           <NumField
-            label="Hit Points"
+            label="Hit points"
             value={sb.hpValue}
             min={1}
             max={2000}
@@ -1033,7 +1035,7 @@ export function MonsterMakerBody({
           />
         </Section>
 
-        <Section {...sec("abilities", "Ability Scores")}>
+        <Section {...sec("abilities", "Ability scores")}>
           <div className="mm-ability-grid">
             {ABILITIES.map((a) => (
               <div className="mm-ability" key={a}>
@@ -1075,7 +1077,7 @@ export function MonsterMakerBody({
           </p>
         </Section>
 
-        <Section {...sec("saves", "Saving Throws", sb.saves.length)}>
+        <Section {...sec("saves", "Saving throws", sb.saves.length)}>
           <p className="mm-note">
             Proficient saves add the proficiency bonus of {sign(d.pb)}.
           </p>
@@ -1093,7 +1095,7 @@ export function MonsterMakerBody({
           />
         </Section>
 
-        <Section {...sec("skills", "Skills & Initiative", trainedCount)}>
+        <Section {...sec("skills", "Skills & initiative", trainedCount)}>
           <p className="mm-note">
             Click once for proficiency, again for expertise. Each check adds the
             proficiency bonus of {sign(sb.proficiencyBonus)} to its own ability
@@ -1122,7 +1124,7 @@ export function MonsterMakerBody({
         </Section>
 
         <Section
-          {...sec("dmgImm", "Immunities (Damage)", sb.damageImmunities.length)}
+          {...sec("dmgImm", "Immunities (damage)", sb.damageImmunities.length)}
         >
           <ChipPicker
             options={DAMAGE_TYPES}
@@ -1138,7 +1140,7 @@ export function MonsterMakerBody({
         <Section
           {...sec(
             "condImm",
-            "Immunities (Conditions)",
+            "Immunities (conditions)",
             sb.conditionImmunities.length,
           )}
         >
@@ -1238,19 +1240,18 @@ export function MonsterMakerBody({
               <>
                 {" "}
                 The calculator's CR of {d.cr} would imply {sign(d.crPb)}.{" "}
-                <button
-                  type="button"
-                  className="mini"
+                <Button
+                  size="small" className="ui-btn"
                   onClick={() => setStats({ proficiencyBonus: d.crPb })}
                 >
                   Use {sign(d.crPb)}
-                </button>
+                </Button>
               </>
             )}
           </p>
           <div className="mm-readout">
             <span>Calculator says</span>
-            <b>CR {d.cr}</b>
+            <b className="mm-cr">CR {d.cr}</b>
             <span>XP</span>
             <b>{d.xp}</b>
           </div>
@@ -1292,7 +1293,7 @@ export function MonsterMakerBody({
         <Section
           {...sec(
             "legendary",
-            "Legendary Actions",
+            "Legendary actions",
             sb.entries.legendary.length,
           )}
         >
@@ -1314,7 +1315,7 @@ export function MonsterMakerBody({
           />
         </Section>
 
-        <Section {...sec("lair", "Lair Actions", sb.entries.lair.length)}>
+        <Section {...sec("lair", "Lair actions", sb.entries.lair.length)}>
           <EntryList
             {...entryList("lair")}
             addLabel="Add lair action"
@@ -1326,21 +1327,21 @@ export function MonsterMakerBody({
 
       <div className="mm-preview">
         <div className="mm-tools">
-          <button type="button" className="mini vibe" onClick={vibeCheck}>
+          <Button size="small" className="ui-btn-key" onClick={vibeCheck}>
             {copied === "cr" ? `CR ${row.cr}` : "Vibe Check CR"}
-          </button>
-          <button type="button" className="mini" onClick={() => copy("md")}>
+          </Button>
+          <Button size="small" className="ui-btn" onClick={() => copy("md")}>
             {copied === "md" ? "Copied" : "Copy Markdown"}
-          </button>
-          <button type="button" className="mini" onClick={() => copy("txt")}>
+          </Button>
+          <Button size="small" className="ui-btn" onClick={() => copy("txt")}>
             {copied === "txt" ? "Copied" : "Copy Text"}
-          </button>
-          <button type="button" className="mini" onClick={copyImage}>
+          </Button>
+          <Button size="small" className="ui-btn" onClick={copyImage}>
             {copied === "png" ? "Copied" : "Copy PNG"}
-          </button>
-          <button type="button" className="mini" onClick={downloadImage}>
+          </Button>
+          <Button size="small" className="ui-btn" onClick={downloadImage}>
             Save PNG
-          </button>
+          </Button>
           <MenuButton
             label="Export"
             choices={[
@@ -1354,7 +1355,6 @@ export function MonsterMakerBody({
               <button
                 key={n}
                 type="button"
-                className={`mini${columns === n ? " on" : ""}`}
                 aria-pressed={columns === n}
                 onClick={() => setColumns(n)}
               >
@@ -1362,13 +1362,12 @@ export function MonsterMakerBody({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="mini danger"
+          <Button
+            size="small" className="ui-btn"
             onClick={() => onReplace(defaultStatBlock(), "clear", "Cleared.")}
           >
             Clear
-          </button>
+          </Button>
           {/* Here even when it is empty: a screen reader only speaks what
               changes in a status it already knows. */}
           <span className="mm-note" role="status">
@@ -1381,25 +1380,23 @@ export function MonsterMakerBody({
               <span>
                 Numbers changed in {run.changed}{" "}
                 {run.changed === 1 ? "entry" : "entries"}.{" "}
-                <button
-                  type="button"
-                  className="mini"
+                <Button
+                  size="small" className="ui-btn"
                   onClick={() => onChange({ ...sb, entries: run.back })}
                 >
                   Put them back
-                </button>
+                </Button>
               </span>
             )}
             {matches.length > 0 && (
               <span>
                 {whichMatch(matches)}{" "}
-                <button
-                  type="button"
-                  className="mini"
+                <Button
+                  size="small" className="ui-btn"
                   onClick={() => apply(letFollow(run, sb))}
                 >
                   Let them follow
-                </button>
+                </Button>
               </span>
             )}
           </span>
